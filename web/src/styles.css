@@ -1814,6 +1814,17 @@ label.import-field-review,
 @media (max-width: 899px) {
   /* Clear the bottom tab bar on phones/tablets. */
   .plan-toast { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+  /* Datebar: the view toggle keeps its own column; the day nav fills the
+     remaining space and shrinks instead of overlapping the toggle. */
+  .datebar { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .datebar-nav { width: 100%; gap: 6px; }
+  .datebar-arrow { width: 40px; }
+  .datebar-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 .home-view-toggle {
   display: flex;
