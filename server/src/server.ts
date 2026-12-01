@@ -23,6 +23,7 @@ import { logRoutes } from './routes/logRoutes.js';
 import { mealKitRoutes } from './routes/mealKitRoutes.js';
 import { mealPlanRoutes } from './routes/mealPlanRoutes.js';
 import { pushRoutes } from './routes/pushRoutes.js';
+import { settingsRoutes } from './routes/settingsRoutes.js';
 import { weightRoutes } from './routes/weightRoutes.js';
 
 export type NutritionApp = {
@@ -79,6 +80,7 @@ export function createNutritionApp(config: AppConfig): NutritionApp {
     ...mealKitRoutes(),
     ...mealPlanRoutes(),
     ...pushRoutes(),
+    ...settingsRoutes(),
     ...weightRoutes(),
   ];
   const server = createServer((req, res) => {

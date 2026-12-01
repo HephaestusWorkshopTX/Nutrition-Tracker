@@ -175,3 +175,9 @@ export type Session = {
 export const EMPTY_NUTRIENTS: Nutrients = {
   calories: 0, protein: 0, fiber: 0, fat: 0, carbs: 0, sodium: 0, extras: [],
 };
+
+export type ServerSettingsView = {
+  settings: Record<string, string>;
+  secretsSet: string[];
+  restartKeys: string[];
+};

@@ -60,13 +60,29 @@ export function readLastBackupMeta(dataDir: string): LastBackupMeta | null {
   }
 }
 
-export async function runDatabaseBackup(db: AppDatabase, dataDir: string): Promise<string> {
-  const backupDir = resolveBackupDir(dataDir);
+export type BackupOptions = {
+  keepCount?: number;
+  backupDir?: string | null;
+};
+
+function resolveBackupDirWith(dataDir: string, override?: string | null): string {
+  const custom = override === undefined ? process.env.DATA_BACKUP_DIR?.trim() : override?.trim();
+  if (custom) return custom;
+  return path.join(dataDir, 'backups');
+}
+
+function readBackupKeepCountWith(override?: number): number {
+  if (override !== undefined && Number.isFinite(override) && override >= 1) return Math.floor(override);
+  return readBackupKeepCount();
+}
+
+export async function runDatabaseBackup(db: AppDatabase, dataDir: string, options?: BackupOptions): Promise<string> {
+  const backupDir = resolveBackupDirWith(dataDir, options?.backupDir);
   mkdirSync(backupDir, { recursive: true });
   const dest = path.join(backupDir, `nutrition-${backupFileStamp()}.sqlite`);
   checkpointDatabaseWal(db, 'TRUNCATE');
   await db.backup(dest);
-  pruneOldBackups(backupDir, readBackupKeepCount());
+  pruneOldBackups(backupDir, readBackupKeepCountWith(options?.keepCount));
   writeLastBackupMeta(dataDir, { at: new Date().toISOString(), path: dest });
   return dest;
 }
@@ -76,6 +92,7 @@ export function scheduleDatabaseBackups(
   dataDir: string,
   intervalHours: number,
   onResult: (line: string) => void,
+  options?: BackupOptions,
 ): void {
   if (!Number.isFinite(intervalHours) || intervalHours <= 0) return;
   const ms = intervalHours * 60 * 60 * 1000;
@@ -84,7 +101,7 @@ export function scheduleDatabaseBackups(
     void (async () => {
       try {
         if (countUsers(db) === 0) return;
-        const dest = await runDatabaseBackup(db, dataDir);
+        const dest = await runDatabaseBackup(db, dataDir, options);
         onResult(`backup ok ${dest}`);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

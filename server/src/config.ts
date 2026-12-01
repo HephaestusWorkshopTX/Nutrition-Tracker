@@ -44,6 +44,11 @@ export type AppConfig = {
   smtp: SmtpConfig;
   /** When '1', email-based password reset is available (requires SMTP configured). */
   emailResetEnabled: boolean;
+  /** Scheduled maintenance intervals (admin-editable via server settings). */
+  walCheckpointMinutes: number;
+  autoBackupHours: number;
+  backupKeepCount: number;
+  backupDir: string | null;
 };
 
 export function loadConfig(): AppConfig {
@@ -86,6 +91,10 @@ export function loadConfig(): AppConfig {
       from: blankToNull(process.env.SMTP_FROM),
     },
     emailResetEnabled: process.env.EMAIL_RESET_ENABLED === '1',
+    walCheckpointMinutes: readIntervalHours(process.env.DATA_WAL_CHECKPOINT_MINUTES, 5),
+    autoBackupHours: readIntervalHours(process.env.DATA_AUTO_BACKUP_HOURS, 24),
+    backupKeepCount: readKeepCount(process.env.DATA_BACKUP_KEEP_COUNT),
+    backupDir: blankToNull(process.env.DATA_BACKUP_DIR),
   };
 }
 
@@ -125,6 +134,169 @@ function loadVapid(): VapidConfig | null {
   if (!publicKey || !privateKey) return null;
   const subject = blankToNull(process.env.VAPID_SUBJECT) ?? 'mailto:nutrition@localhost';
   return { publicKey, privateKey, subject };
+}
+
+/** Keys an admin may override via /api/settings/server (stored in server_settings). */
+export const SERVER_SETTING_KEYS = [
+  'TZ',
+  'TAILSCALE_SERVER_URL',
+  'PUBLIC_URL',
+  'NUTRITION_PORT',
+  'USDA_API_KEY',
+  'VAPID_PUBLIC_KEY',
+  'VAPID_PRIVATE_KEY',
+  'VAPID_SUBJECT',
+  'EASYOCR_ENABLED',
+  'OPEN_FOOD_FACTS_ENABLED',
+  'PASSWORD_RESET_ENABLED',
+  'PASSWORD_RESET_SECRET',
+  'EMAIL_RESET_ENABLED',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASS',
+  'SMTP_FROM',
+  'DATA_WAL_CHECKPOINT_MINUTES',
+  'DATA_AUTO_BACKUP_HOURS',
+  'DATA_BACKUP_KEEP_COUNT',
+  'DATA_BACKUP_DIR',
+] as const;
+
+export type ServerSettingKey = (typeof SERVER_SETTING_KEYS)[number];
+
+/** Secrets: stored in the DB but never returned by the API; blank on PUT keeps the stored value. */
+export const SECRET_SERVER_SETTING_KEYS: ReadonlySet<string> = new Set([
+  'USDA_API_KEY',
+  'VAPID_PRIVATE_KEY',
+  'PASSWORD_RESET_SECRET',
+  'SMTP_PASS',
+]);
+
+/** Interval/backup-dir overrides apply to schedulers at next boot, not live. */
+export const RESTART_SERVER_SETTING_KEYS: ReadonlySet<string> = new Set([
+  'DATA_WAL_CHECKPOINT_MINUTES',
+  'DATA_AUTO_BACKUP_HOURS',
+  'DATA_BACKUP_KEEP_COUNT',
+  'DATA_BACKUP_DIR',
+]);
+
+const SETTING_KEY_SET: ReadonlySet<string> = new Set(SERVER_SETTING_KEYS);
+
+/** Apply admin-stored overrides on top of the env-derived config. Unknown keys are ignored. */
+export function resolveRuntimeConfig(base: AppConfig, overrides: Record<string, string>): AppConfig {
+  const pick = (key: ServerSettingKey): string | undefined => (key in overrides ? overrides[key] : undefined);
+  const text = (key: ServerSettingKey): string | null | undefined => {
+    const raw = pick(key);
+    return raw === undefined ? undefined : blankToNull(raw);
+  };
+  const bool = (key: ServerSettingKey, current: boolean): boolean => {
+    const raw = pick(key);
+    if (raw === undefined) return current;
+    return raw === '1' || raw === 'true';
+  };
+  const num = (key: ServerSettingKey, current: number): number => {
+    const raw = pick(key);
+    if (raw === undefined) return current;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : current;
+  };
+
+  const next: AppConfig = { ...base };
+  const usda = text('USDA_API_KEY');
+  if (usda !== undefined) next.usdaApiKey = usda;
+  const easy = pick('EASYOCR_ENABLED');
+  if (easy !== undefined) next.easyocrEnabled = easy === '1' || easy === 'true';
+  const off = pick('OPEN_FOOD_FACTS_ENABLED');
+  if (off !== undefined) next.openFoodFactsEnabled = off === '1' || off === 'true';
+  const tz = text('TZ');
+  if (tz !== undefined) next.timezone = tz ?? 'America/Chicago';
+
+  const tsUrl = text('TAILSCALE_SERVER_URL');
+  const pubUrl = text('PUBLIC_URL');
+  const port = num('NUTRITION_PORT', base.publishedPort);
+  const publicUrl = tsUrl !== undefined ? tsUrl : pubUrl !== undefined ? pubUrl : base.publicUrl;
+  next.publicUrl = publicUrl;
+  next.publishedPort = port;
+  next.publicOrigin = resolvePublicOrigin(publicUrl, port);
+
+  const vapidKeys = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'] as const;
+  if (vapidKeys.some((key) => key in overrides)) {
+    const publicKey = text('VAPID_PUBLIC_KEY') ?? base.vapid?.publicKey ?? null;
+    const privateKey = text('VAPID_PRIVATE_KEY') ?? base.vapid?.privateKey ?? null;
+    next.vapid = publicKey && privateKey
+      ? { publicKey, privateKey, subject: text('VAPID_SUBJECT') ?? base.vapid?.subject ?? 'mailto:nutrition@localhost' }
+      : null;
+  }
+
+  next.passwordResetEnabled = bool('PASSWORD_RESET_ENABLED', base.passwordResetEnabled);
+  const resetSecret = text('PASSWORD_RESET_SECRET');
+  if (resetSecret !== undefined) next.passwordResetSecret = resetSecret;
+  next.emailResetEnabled = bool('EMAIL_RESET_ENABLED', base.emailResetEnabled);
+  const smtpHost = text('SMTP_HOST');
+  const smtpUser = text('SMTP_USER');
+  const smtpPass = text('SMTP_PASS');
+  const smtpFrom = text('SMTP_FROM');
+  next.smtp = {
+    host: smtpHost !== undefined ? smtpHost : base.smtp.host,
+    port: num('SMTP_PORT', base.smtp.port),
+    user: smtpUser !== undefined ? smtpUser : base.smtp.user,
+    pass: smtpPass !== undefined ? smtpPass : base.smtp.pass,
+    from: smtpFrom !== undefined ? smtpFrom : base.smtp.from,
+  };
+
+  next.walCheckpointMinutes = num('DATA_WAL_CHECKPOINT_MINUTES', base.walCheckpointMinutes);
+  next.autoBackupHours = num('DATA_AUTO_BACKUP_HOURS', base.autoBackupHours);
+  next.backupKeepCount = num('DATA_BACKUP_KEEP_COUNT', base.backupKeepCount);
+  const backupDir = text('DATA_BACKUP_DIR');
+  if (backupDir !== undefined) next.backupDir = backupDir;
+
+  return next;
+}
+
+/** Flat env-style key map of an effective config, for the settings API response. */
+export function configToSettingValues(config: AppConfig): Record<string, string> {
+  return {
+    TZ: config.timezone,
+    TAILSCALE_SERVER_URL: config.publicUrl ?? '',
+    PUBLIC_URL: '',
+    NUTRITION_PORT: String(config.publishedPort),
+    USDA_API_KEY: '',
+    VAPID_PUBLIC_KEY: config.vapid?.publicKey ?? '',
+    VAPID_PRIVATE_KEY: '',
+    VAPID_SUBJECT: config.vapid?.subject ?? '',
+    EASYOCR_ENABLED: config.easyocrEnabled ? '1' : '0',
+    OPEN_FOOD_FACTS_ENABLED: config.openFoodFactsEnabled ? '1' : '0',
+    PASSWORD_RESET_ENABLED: config.passwordResetEnabled ? '1' : '0',
+    PASSWORD_RESET_SECRET: '',
+    EMAIL_RESET_ENABLED: config.emailResetEnabled ? '1' : '0',
+    SMTP_HOST: config.smtp.host ?? '',
+    SMTP_PORT: String(config.smtp.port),
+    SMTP_USER: config.smtp.user ?? '',
+    SMTP_PASS: '',
+    SMTP_FROM: config.smtp.from ?? '',
+    DATA_WAL_CHECKPOINT_MINUTES: String(config.walCheckpointMinutes),
+    DATA_AUTO_BACKUP_HOURS: String(config.autoBackupHours),
+    DATA_BACKUP_KEEP_COUNT: String(config.backupKeepCount),
+    DATA_BACKUP_DIR: config.backupDir ?? '',
+  };
+}
+
+export function isServerSettingKey(key: string): key is ServerSettingKey {
+  return SETTING_KEY_SET.has(key);
+}
+
+function readIntervalHours(value: string | undefined, fallback: number): number {
+  const raw = value?.trim();
+  if (raw === '' || raw === '0' || raw === 'off') return 0;
+  const parsed = Number(raw ?? String(fallback));
+  if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+  return parsed;
+}
+
+function readKeepCount(value: string | undefined): number {
+  const parsed = Number(value ?? '14');
+  if (!Number.isFinite(parsed) || parsed < 1) return 14;
+  return Math.floor(parsed);
 }
 
 function readPort(value: string | undefined): number {
