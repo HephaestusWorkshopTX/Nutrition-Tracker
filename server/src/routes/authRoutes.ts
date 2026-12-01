@@ -163,6 +163,9 @@ async function resetRequest(ctx: Parameters<Route['handler']>[0]): Promise<void>
 }
 
 async function resetPassword(ctx: Parameters<Route['handler']>[0]): Promise<void> {
+  if (!ctx.config.passwordResetEnabled) {
+    throw new HttpError(403, 'Password reset is not enabled on this server');
+  }
   const body = await readJson(ctx.req);
   if (!isRecord(body)) throw new HttpError(400, 'Expected a token and password');
   const token = requiredText(body.token, 'Token');
