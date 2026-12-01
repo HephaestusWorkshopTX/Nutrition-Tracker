@@ -1,6 +1,6 @@
 # Task playbooks
 
-Short guides for common agent work. Each lists **files and symbol names** to search — not line numbers.
+Short guides for common agent work — **APPLY-phase task guides** invoked while executing a plan (PAUL loop: see workspace `.agents/rules/paul-loop.md`). Each lists **files and symbol names** to search — not line numbers.
 
 | Playbook | Use when |
 | --- | --- |

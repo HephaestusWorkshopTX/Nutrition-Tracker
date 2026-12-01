@@ -4,6 +4,8 @@ This plan closes the gaps between the client spec and the current build, in an o
 
 **Navigation:** [Documentation index](./README.md) · [Code map (feature → files)](./CODE-MAP.md) · [Architecture](./ARCHITECTURE.md)
 
+**Terminology:** "Phase N" below means *roadmap delivery phases*, not PAUL loop phases. Day-to-day work follows PLAN → APPLY → UNIFY (workspace `.agents/rules/paul-loop.md`).
+
 **Definition of done (global):** feature works on phone-sized UI, has server tests where behavior is non-trivial, **`npm test` passes all gates** (server typecheck, server tests, web typecheck — [testing-standards.md](./testing-standards.md)), documented in this file’s phase notes, deployable via `./deploy.sh` or `docker compose up -d --build`.
 
 ---

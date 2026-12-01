@@ -1,5 +1,7 @@
 # Deferred work
 
+Items captured at **UNIFY** — issues consciously deferred when closing a plan (PAUL loop: see workspace `.agents/rules/paul-loop.md`). Each entry records context and an entry point for revisiting.
+
 ## Unified layout shape gates (split-single + shared-rail + portrait)
 
 **Status:** Deferred (not worth doing now).

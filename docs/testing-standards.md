@@ -1,11 +1,13 @@
 # Testing and typecheck standards
 
+Test runs map to PAUL phases (see workspace `.agents/rules/paul-loop.md`): quick = APPLY verify step after edits; full = UNIFY gate before commit/deploy; manual comprehensive = diagnostic mode.
+
 ## Two tiers
 
-| Tier | Command | Scope | When |
+| Tier | Command | Scope | PAUL phase |
 | --- | --- | --- | --- |
-| **Quick** | `npm run test:quick` | Typecheck (server prod + test, web) + server tests **excluding** `*localFixtures*` | After code changes; agent default |
-| **Full** | `npm test` | Same typechecks + **all** `dist-test/**/*.test.js` | Deploy (`./deploy.sh`), pre-merge, or after OCR/local-fixture work |
+| **Quick** | `npm run test:quick` | Typecheck (server prod + test, web) + server tests **excluding** `*localFixtures*` | APPLY — verify step after code changes; agent default |
+| **Full** | `npm test` | Same typechecks + **all** `dist-test/**/*.test.js` | UNIFY — gate before deploy/merge, or after OCR/local-fixture work |
 
 Logs: **`local/test-last-run-quick.log`** (quick), **`local/test-last-run.log`** (full).
 
@@ -20,9 +22,9 @@ Logs: **`local/test-last-run-quick.log`** (quick), **`local/test-last-run.log`**
 - Full-pipeline OCR in these tests goes through `extractImageLabelCached` (`server/src/test/fixtures/cachedLocalImageOcr.ts`): results are cached in `local/.ocr-test-cache/`, keyed by image bytes + a hash of all compiled production modules, so repeat runs with no source change (and tests that OCR the same photo) skip OCR. `OCR_TEST_CACHE=0` forces fresh OCR.
 - Integration tests run offline: `testConfig()` sets `openFoodFactsEnabled: false`, so no network calls.
 
-### Comprehensive (manual — not `npm test`)
+### Comprehensive (manual — diagnostic mode, not `npm test`)
 
-Long OCR sweeps on gitignored photos. Ask before running; capture exit code + stderr.
+Long OCR sweeps on gitignored photos. Ask before running; capture exit code + stderr. These run when investigating failures — PAUL diagnostic mode.
 
 | Command | Role |
 | --- | --- |
