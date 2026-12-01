@@ -35,6 +35,8 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     vapid: null,
     passwordResetEnabled: false,
     passwordResetSecret: null,
+    smtp: { host: null, port: 587, user: null, pass: null, from: null },
+    emailResetEnabled: false,
     ...overrides,
   };
 }

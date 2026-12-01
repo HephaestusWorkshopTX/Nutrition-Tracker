@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL COLLATE NOCASE UNIQUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
+  email TEXT UNIQUE,
+  email_verified INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 
@@ -170,6 +172,17 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
 );
 CREATE INDEX IF NOT EXISTS password_reset_tokens_user ON password_reset_tokens(user_id);
 CREATE INDEX IF NOT EXISTS password_reset_tokens_expires ON password_reset_tokens(expires_at);
+
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL,
+  purpose TEXT NOT NULL CHECK (purpose IN ('verify', 'reset')),
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS email_verification_tokens_user ON email_verification_tokens(user_id);
+CREATE INDEX IF NOT EXISTS email_verification_tokens_expires ON email_verification_tokens(expires_at);
 `;
 
 export function openDatabase(file: string): AppDatabase {
@@ -304,6 +317,13 @@ function migrate(db: AppDatabase): void {
   const householdColumns = db.prepare('PRAGMA table_info(household)').all() as Array<{ name: string }>;
   if (!householdColumns.some((column) => column.name === 'multi_label_import_default')) {
     db.exec(`ALTER TABLE household ADD COLUMN multi_label_import_default TEXT CHECK (multi_label_import_default IN ('pick_one', 'import_all'))`);
+  }
+  const userColumns = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  if (!userColumns.some((column) => column.name === 'email')) {
+    db.exec(`ALTER TABLE users ADD COLUMN email TEXT UNIQUE`);
+  }
+  if (!userColumns.some((column) => column.name === 'email_verified')) {
+    db.exec(`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`);
   }
   rebuildSlotCheckTable(db, 'meal_plan_entries');
   rebuildSlotCheckTable(db, 'meal_logs');

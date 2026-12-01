@@ -4,13 +4,15 @@ import { parseDateFormat } from '../domain/dateFormat.js';
 import { parseStoredExtras } from '../domain/nutrients.js';
 import type { AppDatabase } from './database.js';
 
-export type UserRecord = UserPublic & { passwordHash: string };
+export type UserRecord = UserPublic & { passwordHash: string; email: string | null; emailVerified: boolean };
 
 type UserSql = {
   id: string;
   name: string;
   password_hash: string;
   role: Role;
+  email: string | null;
+  email_verified: number;
 };
 
 type TargetSql = {
@@ -42,28 +44,49 @@ export function countUsers(db: AppDatabase): number {
   return row.count;
 }
 
-export function insertUser(db: AppDatabase, name: string, passwordHash: string, role: Role): UserRecord {
+export function insertUser(
+  db: AppDatabase,
+  name: string,
+  passwordHash: string,
+  role: Role,
+  email?: string | null,
+): UserRecord {
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO users (id, name, password_hash, role, created_at)
-     VALUES (@id, @name, @passwordHash, @role, @createdAt)`,
-  ).run({ id, name, passwordHash, role, createdAt: new Date().toISOString() });
-  return { id, name, role, passwordHash };
+    `INSERT INTO users (id, name, password_hash, role, email, created_at)
+     VALUES (@id, @name, @passwordHash, @role, @email, @createdAt)`,
+  ).run({ id, name, passwordHash, role, email: email ?? null, createdAt: new Date().toISOString() });
+  return { id, name, role, passwordHash, email: email ?? null, emailVerified: false };
 }
 
 export function findUserByName(db: AppDatabase, name: string): UserRecord | null {
-  const row = db.prepare('SELECT id, name, password_hash, role FROM users WHERE name = ?').get(name) as UserSql | undefined;
+  const row = db.prepare('SELECT id, name, password_hash, role, email, email_verified FROM users WHERE name = ?').get(name) as UserSql | undefined;
   return row ? toUser(row) : null;
 }
 
 export function findUserById(db: AppDatabase, id: string): UserRecord | null {
-  const row = db.prepare('SELECT id, name, password_hash, role FROM users WHERE id = ?').get(id) as UserSql | undefined;
+  const row = db.prepare('SELECT id, name, password_hash, role, email, email_verified FROM users WHERE id = ?').get(id) as UserSql | undefined;
+  return row ? toUser(row) : null;
+}
+
+export function findUserByEmail(db: AppDatabase, email: string): UserRecord | null {
+  const row = db.prepare(
+    'SELECT id, name, password_hash, role, email, email_verified FROM users WHERE email = ? COLLATE NOCASE',
+  ).get(email) as UserSql | undefined;
   return row ? toUser(row) : null;
 }
 
 export function listUsers(db: AppDatabase): UserPublic[] {
   const rows = db.prepare('SELECT id, name, password_hash, role FROM users ORDER BY name COLLATE NOCASE').all() as UserSql[];
   return rows.map((row) => ({ id: row.id, name: row.name, role: row.role }));
+}
+
+export function updateUserEmail(db: AppDatabase, userId: string, email: string | null): void {
+  db.prepare('UPDATE users SET email = @email WHERE id = @userId').run({ userId, email });
+}
+
+export function markEmailVerified(db: AppDatabase, userId: string): void {
+  db.prepare('UPDATE users SET email_verified = 1 WHERE id = @userId').run({ userId });
 }
 
 export function deleteUser(db: AppDatabase, id: string): void {
@@ -173,5 +196,12 @@ function targetParams(targets: Targets): Record<string, string | number | null> 
 }
 
 function toUser(row: UserSql): UserRecord {
-  return { id: row.id, name: row.name, role: row.role, passwordHash: row.password_hash };
+  return {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    passwordHash: row.password_hash,
+    email: row.email ?? null,
+    emailVerified: row.email_verified === 1,
+  };
 }

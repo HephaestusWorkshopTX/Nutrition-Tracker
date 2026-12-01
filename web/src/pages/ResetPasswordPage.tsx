@@ -11,25 +11,31 @@ export function ResetPasswordPage({ search }: ResetPasswordPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [tokenStatus, setTokenStatus] = useState<'valid' | 'invalid' | 'checking' | null>(null);
   const { busy, run } = useAsyncAction();
+  const emailToken = params.get('email-token') ?? '';
+  const action = params.get('action') ?? '';
+  const isEmailReset = emailToken && (action === 'reset' || action === 'verify');
   const [form, setForm] = useState({
-    token: params.get('token') ?? '',
+    token: params.get('token') ?? emailToken,
     password: '',
     confirm: '',
   });
 
   useEffect(() => {
-    if (!form.token) {
+    const token = form.token;
+    if (!token) {
       setTokenStatus(null);
       return;
     }
     setTokenStatus('checking');
-    void api<{ valid: boolean }>(`/api/auth/reset-validate/${encodeURIComponent(form.token)}`)
+    const endpoint = isEmailReset
+      ? `/api/auth/reset-validate-by-email/${encodeURIComponent(token)}`
+      : `/api/auth/reset-validate/${encodeURIComponent(token)}`;
+    void api<{ valid: boolean }>(endpoint)
       .then((result) => setTokenStatus(result.valid ? 'valid' : 'invalid'))
       .catch(() => setTokenStatus('invalid'));
-  }, [form.token]);
+  }, [form.token, isEmailReset]);
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
     event.preventDefault();
     setError(null);
     if (form.password !== form.confirm) {
@@ -100,10 +106,14 @@ export function ResetPasswordPage({ search }: ResetPasswordPageProps) {
           {busy ? 'Resetting…' : 'Reset password'}
         </button>
       </form>
-      <p className="notice">
-        No token? The person with access to this server can create one — see the
-        password-recovery notes for this server.
-      </p>
+      {!isEmailReset && (
+        <>
+          <p className="notice">
+            No token? Ask the person with access to this server to create one,
+            or add a verified email in Settings to use the reset-link flow.
+          </p>
+        </>
+      )}
       <p>
         <a href="/login">Remembered your password? Sign in →</a>
       </p>
