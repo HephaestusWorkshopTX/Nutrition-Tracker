@@ -320,7 +320,9 @@ function migrate(db: AppDatabase): void {
   }
   const userColumns = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
   if (!userColumns.some((column) => column.name === 'email')) {
-    db.exec(`ALTER TABLE users ADD COLUMN email TEXT UNIQUE`);
+    // SQLite rejects ADD COLUMN ... UNIQUE — add the column plain, then a unique index.
+    db.exec(`ALTER TABLE users ADD COLUMN email TEXT`);
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users(email)`);
   }
   if (!userColumns.some((column) => column.name === 'email_verified')) {
     db.exec(`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`);
