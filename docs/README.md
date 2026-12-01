@@ -13,7 +13,7 @@ Start here when you need orientation in the Nutrition Tracker repo. Deep design 
 | [playbooks/](./playbooks/README.md) | Task guides (OCR, import UI, privacy, production deploy) |
 | [ROADMAP.md](./ROADMAP.md) | Phases, acceptance criteria, what’s next vs done |
 
-**Workflow:** [CODE-MAP.md](./CODE-MAP.md) or a [playbook](./playbooks/README.md) → grep the listed **symbol** → read [ARCHITECTURE.md](./ARCHITECTURE.md) if the shape of the system changes → implement → update CODE-MAP if you added modules → `npm run test:quick` (see [Testing](#testing)); `npm test` before deploy.
+**Workflow (PAUL loop — PLAN → APPLY → UNIFY, workspace `.agents/rules/paul-loop.md`):** [CODE-MAP.md](./CODE-MAP.md) or a [playbook](./playbooks/README.md) → grep the listed **symbol** (PLAN) → read [ARCHITECTURE.md](./ARCHITECTURE.md) if the shape of the system changes → implement (APPLY) → update CODE-MAP if you added modules → `npm run test:quick` verify, `npm test` before deploy (UNIFY).
 
 ## Product docs
 
