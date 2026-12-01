@@ -125,6 +125,10 @@ export function SettingsPage({ user, household, onSessionChange }: SettingsPageP
           </section>
           <WeightSettings weight={weight} onChange={setWeight} />
           <PushSettings push={push} onChange={setPush} />
+          <EmailSettings user={user} onChange={async () => {
+            const next = await api<Session>('/api/session');
+            onSessionChange({ ...next, user: next.user ?? user });
+          }} />
           <OfflineSettings />
         </div>
       </div>
@@ -322,6 +326,159 @@ function ExtraGoalsEditor({ extras, onChange }: { extras: Targets['extras']; onC
 function slug(label: string): string {
   const key = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return key || 'custom';
+}
+
+function EmailSettings({
+  user,
+  onChange,
+}: {
+  user: User;
+  onChange: () => Promise<void>;
+}) {
+  const [email, setEmail] = useState(user.email ?? '');
+  const [verified, setVerified] = useState(user.emailVerified);
+  const [message, setMessage] = useState<string | null>(null);
+  const { busy, run } = useAsyncAction();
+
+  useEffect(() => {
+    setEmail(user.email ?? '');
+    setVerified(user.emailVerified);
+  }, [user.email, user.emailVerified]);
+
+  async function save(): Promise<void> {
+    setMessage(null);
+    const next = email.trim() || null;
+    if (next && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) {
+      setMessage('That doesn\'t look like a valid email address');
+      return;
+    }
+    await run(async () => {
+      const result = await api<{ ok: boolean; email: string | null; emailVerified: boolean }>(
+        '/api/auth/email',
+        { method: 'PUT', body: JSON.stringify({ email: next }) },
+      );
+      setVerified(result.emailVerified);
+      await onChange();
+      setMessage(result.email ? 'Verification email sent — check your inbox.' : 'Email removed.');
+    }).catch((caught) => {
+      setMessage(caught instanceof Error ? caught.message : 'Could not save email');
+    });
+  }
+
+  async function confirm(token: string): Promise<void> {
+    setMessage(null);
+    await run(async () => {
+      await api('/api/auth/email/verify', { method: 'POST', body: JSON.stringify({ token }) });
+      setVerified(true);
+      await onChange();
+      setMessage('Email verified. You can now use it for password reset.');
+    }).catch((caught) => {
+      setMessage(caught instanceof Error ? caught.message : 'Could not verify email');
+    });
+  }
+
+  async function remove(): Promise<void> {
+    setMessage(null);
+    await run(async () => {
+      await api('/api/auth/email', { method: 'DELETE' });
+      setEmail('');
+      setVerified(false);
+      await onChange();
+      setMessage('Email removed from your account.');
+    }).catch((caught) => {
+      setMessage(caught instanceof Error ? caught.message : 'Could not remove email');
+    });
+  }
+
+  const search = new URLSearchParams(window.location.search);
+  const emailToken = search.get('email-token');
+  const action = search.get('action');
+  const showConfirm = emailToken && action === 'verify' && email;
+
+  return (
+    <section className="card">
+      <h2>Email for password reset</h2>
+      <p className="muted">
+        Optional. Add an email so you can reset your own password if you forget it.
+        We never use it for anything else.
+      </p>
+      {showConfirm && (
+        <div className="stack">
+          <p className="notice">A verification link was sent to <strong>{email}</strong>.</p>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => confirm(emailToken)}
+          >
+            Verify email address
+          </button>
+          <p className="muted">
+            Or open the link in the email directly — it expires in 1 hour.
+          </p>
+        </div>
+      )}
+      {!showConfirm && (
+        <>
+          {email ? (
+            <div className="stack">
+              <p className="muted">
+                {verified
+                  ? 'Verified email: ' + email
+                  : 'Verification pending for: ' + email}
+              </p>
+              {!verified && (
+                <button
+                  type="button"
+                  className="settings-secondary-btn"
+                  disabled={busy}
+                  aria-busy={busy}
+                  onClick={save}
+                >
+                  Resend verification email
+                </button>
+              )}
+              <button
+                type="button"
+                className="danger"
+                disabled={busy}
+                aria-busy={busy}
+                onClick={remove}
+              >
+                Remove email
+              </button>
+            </div>
+          ) : (
+            <form className="card" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+              <label>
+                Email address
+                <input
+                  name="email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  autoComplete="email"
+                  disabled={busy}
+                  required
+                />
+              </label>
+              {message && <p className="notice" role="alert">{message}</p>}
+              <button
+                type="submit"
+                className="primary settings-save-btn"
+                disabled={busy}
+                aria-busy={busy}
+              >
+                {busy ? 'Saving…' : 'Add email'}
+              </button>
+            </form>
+          )}
+          {message && <p className="notice">{message}</p>}
+        </>
+      )}
+    </section>
+  );
 }
 
 function OfflineSettings() {

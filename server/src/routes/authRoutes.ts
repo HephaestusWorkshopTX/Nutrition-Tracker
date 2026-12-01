@@ -10,6 +10,7 @@ import {
   countAdmins,
   countUsers,
   deleteUser,
+  findUserByEmail,
   findUserById,
   findUserByName,
   getHousehold,
@@ -22,6 +23,8 @@ import {
   saveTargets,
   type MultiLabelImportDefault,
   updatePassword,
+  updateUserEmail,
+  markEmailVerified,
 } from '../db/users.js';
 import {
   consumePasswordResetToken,
@@ -29,7 +32,14 @@ import {
   deletePasswordResetTokensForUser,
   PASSWORD_RESET_TTL_MS,
 } from '../db/passwordResets.js';
+import {
+  consumeEmailToken,
+  createEmailToken,
+  deleteEmailTokensForUserAndPurpose,
+  EMAIL_TOKEN_TTL_MS,
+} from '../db/emailVerification.js';
 import type { AppDatabase } from '../db/database.js';
+import { createSmtpTransport, sendEmail } from '../integrations/email.js';
 import { readBuildInfo } from '../config.js';
 import { HttpError } from '../http/errors.js';
 import { clearSessionCookie, readCookie, sessionCookie, SESSION_COOKIE } from '../http/cookies.js';
@@ -89,6 +99,11 @@ export function authRoutes(): Route[] {
     route('POST', '/api/auth/reset-request', resetRequest),
     route('POST', '/api/auth/reset-password', resetPassword),
     route('GET', '/api/auth/reset-validate/:token', resetValidate),
+    route('PUT', '/api/auth/email', setEmail),
+    route('POST', '/api/auth/email/verify', verifyEmail),
+    route('DELETE', '/api/auth/email', removeEmail),
+    route('POST', '/api/auth/reset-request-by-email', resetRequestByEmail),
+    route('GET', '/api/auth/reset-validate-by-email/:token', resetValidateByEmail),
   ];
 }
 
@@ -148,14 +163,16 @@ async function resetRequest(ctx: Parameters<Route['handler']>[0]): Promise<void>
 }
 
 async function resetPassword(ctx: Parameters<Route['handler']>[0]): Promise<void> {
-  if (!ctx.config.passwordResetEnabled) {
-    throw new HttpError(403, 'Password reset is not enabled on this server');
-  }
   const body = await readJson(ctx.req);
   if (!isRecord(body)) throw new HttpError(400, 'Expected a token and password');
   const token = requiredText(body.token, 'Token');
   const password = assertPassword(requiredText(body.password, 'Password'));
-  const userId = consumePasswordResetToken(ctx.db, token);
+
+  // Try server-admin reset token first, then email-based reset token.
+  let userId = consumePasswordResetToken(ctx.db, token);
+  if (!userId && ctx.config.emailResetEnabled) {
+    userId = consumeEmailToken(ctx.db, token, 'reset');
+  }
   if (!userId) throw new HttpError(400, 'Token is invalid, already used, or has expired');
   updatePassword(ctx.db, userId, hashPassword(password));
   deleteSessionsForUser(ctx.db, userId);
@@ -191,6 +208,121 @@ function lookupResetToken(
     | undefined;
   if (!row) return null;
   return { userId: row.user_id, usedAt: row.used_at, expiresAt: row.expires_at };
+}
+
+async function setEmail(ctx: Parameters<Route['handler']>[0]): Promise<void> {
+  const user = requireUser(ctx.auth);
+  const body = await readJson(ctx.req);
+  if (!isRecord(body)) throw new HttpError(400, 'Expected an email address');
+  const email = optionalText(body.email);
+  if (email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpError(400, 'That doesn\'t look like a valid email address');
+  }
+  if (email) {
+    const existing = findUserByEmail(ctx.db, email);
+    if (existing && existing.id !== user.id) {
+      throw new HttpError(409, 'That email is already registered to another account');
+    }
+  }
+  updateUserEmail(ctx.db, user.id, email ?? null);
+  if (email) {
+    deleteEmailTokensForUserAndPurpose(ctx.db, user.id, 'verify');
+    const expiresAt = new Date(Date.now() + EMAIL_TOKEN_TTL_MS).toISOString();
+    const { token } = createEmailToken(ctx.db, user.id, 'verify', expiresAt);
+    const origin = resetLinkOrigin(ctx);
+    await sendEmail(
+      ctx.config.smtp,
+      email,
+      'Verify your email address',
+      `<p>Hello ${user.name},</p><p>Click below to verify your email for Nutrition Tracker:</p><p><a href="${origin}/reset-password?email-token=${token}&action=verify">Verify email</a></p><p>This link expires in 1 hour.</p>`,
+      `Hello ${user.name},\nVerify your email for Nutrition Tracker: ${origin}/reset-password?email-token=${token}&action=verify\nThis link expires in 1 hour.`,
+    );
+  }
+  sendJson(ctx.res, 200, { ok: true, email: email ?? null, emailVerified: false });
+}
+
+async function verifyEmail(ctx: Parameters<Route['handler']>[0]): Promise<void> {
+  const user = requireUser(ctx.auth);
+  const body = await readJson(ctx.req);
+  if (!isRecord(body)) throw new HttpError(400, 'Expected a token');
+  const token = requiredText(body.token, 'Token');
+  const userId = consumeEmailToken(ctx.db, token, 'verify');
+  if (!userId) throw new HttpError(400, 'Token is invalid, already used, or has expired');
+  if (userId !== user.id) throw new HttpError(403, 'Token does not belong to your account');
+  markEmailVerified(ctx.db, user.id);
+  sendJson(ctx.res, 200, { ok: true, emailVerified: true });
+}
+
+async function removeEmail(ctx: Parameters<Route['handler']>[0]): Promise<void> {
+  const user = requireUser(ctx.auth);
+  updateUserEmail(ctx.db, user.id, null);
+  deleteEmailTokensForUserAndPurpose(ctx.db, user.id, 'verify');
+  deleteEmailTokensForUserAndPurpose(ctx.db, user.id, 'reset');
+  sendJson(ctx.res, 200, { ok: true, email: null, emailVerified: false });
+}
+
+async function resetRequestByEmail(ctx: Parameters<Route['handler']>[0]): Promise<void> {
+  if (!ctx.config.emailResetEnabled) {
+    throw new HttpError(403, 'Email password reset is not enabled on this server');
+  }
+  const body = await readJson(ctx.req);
+  if (!isRecord(body)) throw new HttpError(400, 'Expected an email address');
+  const email = requiredText(body.email, 'Email');
+  const user = findUserByEmail(ctx.db, email);
+  if (!user || !user.emailVerified) {
+    sendJson(ctx.res, 200, { ok: true });
+    return;
+  }
+  deleteEmailTokensForUserAndPurpose(ctx.db, user.id, 'reset');
+  const expiresAt = new Date(Date.now() + EMAIL_TOKEN_TTL_MS).toISOString();
+  const { token } = createEmailToken(ctx.db, user.id, 'reset', expiresAt);
+  const origin = resetLinkOrigin(ctx);
+  await sendEmail(
+    ctx.config.smtp,
+    email,
+    'Reset your Nutrition Tracker password',
+    `<p>Hello ${user.name},</p><p>Click below to reset your password:</p><p><a href="${origin}/reset-password?email-token=${token}&action=reset">Reset password</a></p><p>This link expires in 1 hour.</p>`,
+    `Hello ${user.name},\nReset your Nutrition Tracker password: ${origin}/reset-password?email-token=${token}&action=reset\nThis link expires in 1 hour.`,
+  );
+  sendJson(ctx.res, 200, { ok: true });
+}
+
+async function resetValidateByEmail(ctx: Parameters<Route['handler']>[0]): Promise<void> {
+  if (!ctx.config.emailResetEnabled) {
+    throw new HttpError(403, 'Email password reset is not enabled on this server');
+  }
+  const token = requiredText(ctx.params.token, 'Token');
+  const row = lookupEmailToken(ctx.db, token, 'reset');
+  const now = new Date().toISOString();
+  const user =
+    row && row.usedAt === null && row.expiresAt > now
+      ? findUserById(ctx.db, row.userId)
+      : null;
+  const userName = user?.name ?? null;
+  const valid = userName !== null;
+  sendJson(ctx.res, 200, { valid, userName });
+}
+
+function lookupEmailToken(
+  db: AppDatabase,
+  token: string,
+  purpose: 'verify' | 'reset',
+): { userId: string; usedAt: string | null; expiresAt: string } | null {
+  const tokenHash = hashToken(token);
+  const row = db.prepare(
+    'SELECT user_id, used_at, expires_at FROM email_verification_tokens WHERE token_hash = ? AND purpose = ?',
+  ).get(tokenHash, purpose) as
+    | { user_id: string; used_at: string | null; expires_at: string }
+    | undefined;
+  if (!row) return null;
+  return { userId: row.user_id, usedAt: row.used_at, expiresAt: row.expires_at };
+}
+
+function resetLinkOrigin(ctx: Parameters<Route['handler']>[0]): string {
+  return (
+    ctx.config.publicOrigin ??
+    `http://${ctx.req.headers.host ?? `localhost:${ctx.config.port}`}`
+  ).replace(/\/+$/, '');
 }
 
 async function createMember(ctx: Parameters<Route['handler']>[0]): Promise<void> {

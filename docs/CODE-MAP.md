@@ -100,6 +100,7 @@ End-to-end: **`POST /api/uploads`** → OCR candidates → slot merge → **`bui
 | --- | --- | --- |
 | Setup, login, targets, diet presets | `server/src/routes/authRoutes.ts` | login, targets |
 | Password recovery (server-driven) | `server/src/routes/authRoutes.ts` | `resetRequest`, `resetPassword`, `resetValidate` |
+| Password recovery (email-based) | `server/src/routes/authRoutes.ts` | `setEmail`, `verifyEmail`, `removeEmail`, `resetRequestByEmail`, `resetValidateByEmail` |
 | Dashboard, family board | `server/src/routes/boardRoutes.ts` | dashboard, family |
 | Foods, uploads, compose, search | `server/src/routes/foodRoutes.ts` | `receiveUpload`, `importFromUrl` |
 | Meal + hydration logs | `server/src/routes/logRoutes.ts` | ad-hoc logs |
@@ -160,13 +161,15 @@ Shell / nav: `web/src/components/AppShell.tsx`.
 | Concern | Module | Key exports / symbols |
 | --- | --- | --- |
 | Reset-token lifecycle | `server/src/db/passwordResets.ts` | `createPasswordResetToken`, `consumePasswordResetToken`, `deletePasswordResetTokensForUser`, `PASSWORD_RESET_TTL_MS` |
+| Email-based reset-token lifecycle | `server/src/db/emailVerification.ts` | `createEmailToken`, `consumeEmailToken`, `deleteEmailTokensForUserAndPurpose`, `EMAIL_TOKEN_TTL_MS` |
 | Direct password reset (server filesystem access, no API) | `server/scripts/reset-password.mjs` | `reset-password.mjs --user <name>` |
-| Config flags | `server/src/config.ts` | `passwordResetEnabled`, `passwordResetSecret` |
+| Config flags | `server/src/config.ts` | `passwordResetEnabled`, `passwordResetSecret`, `emailResetEnabled`, `smtp` |
 | Password hashing | `server/src/auth/passwords.ts` | `hashPassword`, `verifyPassword`, `hashToken` |
 | Session invalidation on reset | `server/src/db/sessions.ts` | `deleteSessionsForUser` |
 | Password update | `server/src/db/users.ts` | `updatePassword` |
+| User email management | `server/src/db/users.ts` | `findUserByEmail`, `updateUserEmail`, `markEmailVerified` |
 
-**Env (runtime):** `.env.example` — `PASSWORD_RESET_ENABLED=1` turns on the unauthenticated `/api/auth/reset-*` endpoints; `PASSWORD_RESET_SECRET` is required as the `X-Reset-Secret` header for `reset-request`. Reset tokens are single-use, expire after 1 hour, and invalidate all sessions for the account when used.
+**Env (runtime):** `.env.example` — `PASSWORD_RESET_ENABLED=1` turns on the unauthenticated `/api/auth/reset-*` endpoints; `PASSWORD_RESET_SECRET` is required as the `X-Reset-Secret` header for `reset-request`. Reset tokens are single-use, expire after 1 hour, and invalidate all sessions for the account when used. `EMAIL_RESET_ENABLED=1` turns on email-based password reset; `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` configure the SMTP server for sending verification and reset emails.
 
 **Playbook:** [playbooks/password-recovery.md](./playbooks/password-recovery.md)
 

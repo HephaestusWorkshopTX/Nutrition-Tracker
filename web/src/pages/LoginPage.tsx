@@ -9,6 +9,9 @@ type LoginPageProps = { onReady: (session: Session) => void; search?: string };
 
 export function LoginPage({ onReady, search }: LoginPageProps) {
   const [error, setError] = useState<string | null>(null);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [email, setEmail] = useState('');
   const resetPending = new URLSearchParams(search ?? '').get('reset') === '1';
   const { busy, run } = useAsyncAction();
   async function submit(form: FormData): Promise<void> {
@@ -24,6 +27,26 @@ export function LoginPage({ onReady, search }: LoginPageProps) {
       setError(caught instanceof Error ? caught.message : 'Sign-in failed');
     }
   }
+  async function requestEmailReset(): Promise<void> {
+    setResetError(null);
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setResetError('Enter a valid email address');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      await api('/api/auth/reset-request-by-email', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      setEmail('');
+      setResetError(null);
+    } catch (caught) {
+      setResetError(caught instanceof Error ? caught.message : 'Could not send reset email');
+    } finally {
+      setResetBusy(false);
+    }
+  }
   return (
     <main className="app auth-screen">
       <div className="brand"><HelixMark size={56} /></div>
@@ -37,14 +60,31 @@ export function LoginPage({ onReady, search }: LoginPageProps) {
         {resetPending && (
           <p className="notice">Your password was reset. Sign in with your new password.</p>
         )}
-        <p className="notice">
-          Forgot your password?{' '}
-          <a href="/reset-password">Request a reset token from the server</a>.
-        </p>
         <button className="primary" type="submit" disabled={busy} aria-busy={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+      <section className="card">
+        <h2>Forgot your password?</h2>
+        <p className="muted">
+          If your account has a verified email, we can send a reset link to your inbox.
+          Otherwise, ask the person who runs this server for a reset token.
+        </p>
+        <form className="card" onSubmit={(event) => {
+          event.preventDefault();
+          void requestEmailReset();
+        }}>
+          <label>Email<input name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" disabled={resetBusy} required /></label>
+          {resetError && <p className="notice" role="alert">{resetError}</p>}
+          <button type="submit" className="primary" disabled={resetBusy} aria-busy={resetBusy}>
+            {resetBusy ? 'Sending…' : 'Send reset link'}
+          </button>
+        </form>
+        <p className="notice">
+          No email on file?{' '}
+          <a href="/reset-password">Request a reset token from the server</a>.
+        </p>
+      </section>
     </main>
   );
 }

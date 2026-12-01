@@ -7,6 +7,14 @@ export type VapidConfig = {
   subject: string;
 };
 
+export type SmtpConfig = {
+  host: string | null;
+  port: number;
+  user: string | null;
+  pass: string | null;
+  from: string | null;
+};
+
 export type AppConfig = {
   port: number;
   dataDir: string;
@@ -32,6 +40,10 @@ export type AppConfig = {
   passwordResetEnabled: boolean;
   /** Required X-Reset-Secret header for /api/auth/reset-request. Must be set when reset is enabled. */
   passwordResetSecret: string | null;
+  /** SMTP config for email-based password recovery (all optional). */
+  smtp: SmtpConfig;
+  /** When '1', email-based password reset is available (requires SMTP configured). */
+  emailResetEnabled: boolean;
 };
 
 export function loadConfig(): AppConfig {
@@ -66,6 +78,14 @@ export function loadConfig(): AppConfig {
     vapid: loadVapid(),
     passwordResetEnabled: process.env.PASSWORD_RESET_ENABLED === '1',
     passwordResetSecret: blankToNull(process.env.PASSWORD_RESET_SECRET),
+    smtp: {
+      host: blankToNull(process.env.SMTP_HOST),
+      port: readPort(process.env.SMTP_PORT) || 587,
+      user: blankToNull(process.env.SMTP_USER),
+      pass: blankToNull(process.env.SMTP_PASS),
+      from: blankToNull(process.env.SMTP_FROM),
+    },
+    emailResetEnabled: process.env.EMAIL_RESET_ENABLED === '1',
   };
 }
 

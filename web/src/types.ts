@@ -35,7 +35,13 @@ export type DietPresetPublic = {
   sourceUrl: string;
 };
 
-export type User = { id: string; name: string; role: 'admin' | 'member' };
+export type User = {
+  id: string;
+  name: string;
+  role: 'admin' | 'member';
+  email: string | null;
+  emailVerified: boolean;
+};
 
 export type MealSlot = 'meal' | 'side' | 'snack' | 'dessert' | 'drink';
 
