@@ -336,7 +336,7 @@ deploy_data_guard() {
   local port="${NUTRITION_PORT:-3010}"
   local url="http://127.0.0.1:${port}/api/health"
   local body
-  body="$(curl -sf "$url" 2>/dev/null)" || {
+  body="$(curl -sf --max-time 5 "$url" 2>/dev/null)" || {
     echo "ERROR: Data guard could not reach $url"
     exit 1
   }
@@ -371,28 +371,55 @@ process.exit(bad ? 1 : 0);
   deploy_ok "  Data guard: OK"
 }
 
+deploy_health_diagnostics() {
+  local script_dir="$1"
+  echo ""
+  echo "  --- last container log lines ---"
+  docker logs nutrition-tracker --tail 40 2>&1 | sed 's/^/    /' || true
+  local failure_file="$script_dir/data/last-startup-failure.txt"
+  if [[ -f "$failure_file" ]]; then
+    echo ""
+    echo "  --- $failure_file (tail) ---"
+    tail -40 "$failure_file" | sed 's/^/    /' || true
+  fi
+}
+
 deploy_health_check() {
   local script_dir="$1"
   local port="${NUTRITION_PORT:-3010}"
   local url="http://127.0.0.1:${port}/api/health"
   echo "  URL: $url"
   local ready=false
+  local restarts_before restarts_prev restarts_now
+  restarts_before="$(docker inspect -f '{{.RestartCount}}' nutrition-tracker 2>/dev/null || echo 0)"
+  restarts_prev="$restarts_before"
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if curl -sf "$url" >/dev/null 2>&1; then
+    if curl -sf --max-time 5 "$url" >/dev/null 2>&1; then
       ready=true
       break
     fi
+    # Crash-looping containers keep restarting — bail early with logs instead of
+    # waiting out the whole window. Requires count >= 2, above the pre-check
+    # baseline, and still climbing, so a single transient restart doesn't trip it.
+    restarts_now="$(docker inspect -f '{{.RestartCount}}' nutrition-tracker 2>/dev/null || echo 0)"
+    if [[ "$restarts_now" =~ ^[0-9]+$ && "$restarts_now" -ge 2 \
+      && "$restarts_now" != "$restarts_before" && "$restarts_now" != "$restarts_prev" ]]; then
+      echo "  Container is crash-looping (restart #${restarts_now}) — showing last logs:"
+      break
+    fi
+    restarts_prev="$restarts_now"
     sleep 2
   done
   if $ready; then
     deploy_ok "  API health: OK"
     local body
-    body="$(curl -sf "$url" 2>/dev/null || true)"
+    body="$(curl -sf --max-time 5 "$url" 2>/dev/null || true)"
     echo "${body:0:200}"
     deploy_report_running_build "$body"
     deploy_data_guard "$script_dir"
   else
-    deploy_fail "  API health: not ready — check logs (docker compose logs -f)"
+    deploy_health_diagnostics "$script_dir"
+    deploy_fail "  API health: not ready — see container logs above"
     exit 1
   fi
 }
