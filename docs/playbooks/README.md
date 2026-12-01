@@ -9,6 +9,7 @@ Short guides for common agent work. Each lists **files and symbol names** to sea
 | [family-privacy.md](./family-privacy.md) | Family/kiosk APIs, weight must not leak |
 | [server-deploy-production.md](./server-deploy-production.md) | Dev clone vs host stack, `./deploy.sh` |
 | [data-backup-recovery.md](./data-backup-recovery.md) | `data/` backups, deploy data guard, empty-household prevention |
+| [password-recovery.md](./password-recovery.md) | Forgotten password with no email/SMS; server-driven token reset or direct DB reset |
 | [../WINDOWS-TROUBLESHOOTING.md](../WINDOWS-TROUBLESHOOTING.md) | WSL, CRLF, `.env`, Docker, `deploy-from-windows.bat` |
 
 Full feature index: [CODE-MAP.md](../CODE-MAP.md).

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_TARGETS } from '../../domain/nutrients.js';
+import { shiftLocalDate } from '../../domain/time.js';
 import { api, withTestServer } from '../helpers.js';
 
 async function householdToday(port: number, cookie: string): Promise<string> {
@@ -200,15 +201,18 @@ test('weight history range and single entry delete', async () => {
       cookie: setup.cookie,
       body: { enabled: true, weekday: 1, unit: 'lb' },
     });
+    const today = new Date().toISOString().slice(0, 10);
+    const d1 = shiftLocalDate(today, -60);
+    const d2 = shiftLocalDate(today, -5);
     await api(port, '/api/weight', {
       method: 'POST',
       cookie: setup.cookie,
-      body: { weight: 180, unit: 'lb', localDate: '2026-09-01' },
+      body: { weight: 180, unit: 'lb', localDate: d1 },
     });
     await api(port, '/api/weight', {
       method: 'POST',
       cookie: setup.cookie,
-      body: { weight: 178, unit: 'lb', localDate: '2026-09-29' },
+      body: { weight: 178, unit: 'lb', localDate: d2 },
     });
     const history = await api<{ weight: { entries: Array<{ id: string; localDate: string }> } }>(
       port,

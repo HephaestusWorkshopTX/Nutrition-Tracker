@@ -28,6 +28,10 @@ export type AppConfig = {
   publicOrigin: string | null;
   glassMl: number;
   vapid: VapidConfig | null;
+  /** When '1', the unauthenticated /api/auth/reset-* password-recovery endpoints are available. */
+  passwordResetEnabled: boolean;
+  /** Required X-Reset-Secret header for /api/auth/reset-request. Must be set when reset is enabled. */
+  passwordResetSecret: string | null;
 };
 
 export function loadConfig(): AppConfig {
@@ -60,6 +64,8 @@ export function loadConfig(): AppConfig {
     publicOrigin: resolvePublicOrigin(publicUrl, publishedPort),
     glassMl: 250,
     vapid: loadVapid(),
+    passwordResetEnabled: process.env.PASSWORD_RESET_ENABLED === '1',
+    passwordResetSecret: blankToNull(process.env.PASSWORD_RESET_SECRET),
   };
 }
 

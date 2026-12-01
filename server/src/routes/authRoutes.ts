@@ -2,7 +2,7 @@ import { assertPassword, hashPassword, hashToken, newToken, verifyPassword } fro
 import { DEFAULT_TARGETS } from '../domain/nutrients.js';
 import { assertTimeZone } from '../domain/time.js';
 import { isRecord, optionalText, requiredText } from '../domain/guards.js';
-import { createSession, deleteSession } from '../db/sessions.js';
+import { createSession, deleteSession, deleteSessionsForUser } from '../db/sessions.js';
 import { countFoods } from '../db/foods.js';
 import { readLastBackupMeta } from '../db/backup.js';
 import { readHouseholdMarker, syncHouseholdMarker } from '../db/householdState.js';
@@ -21,7 +21,15 @@ import {
   saveMultiLabelImportDefault,
   saveTargets,
   type MultiLabelImportDefault,
+  updatePassword,
 } from '../db/users.js';
+import {
+  consumePasswordResetToken,
+  createPasswordResetToken,
+  deletePasswordResetTokensForUser,
+  PASSWORD_RESET_TTL_MS,
+} from '../db/passwordResets.js';
+import type { AppDatabase } from '../db/database.js';
 import { readBuildInfo } from '../config.js';
 import { HttpError } from '../http/errors.js';
 import { clearSessionCookie, readCookie, sessionCookie, SESSION_COOKIE } from '../http/cookies.js';
@@ -78,6 +86,9 @@ export function authRoutes(): Route[] {
     route('PUT', '/api/household', saveHouseholdSettings),
     route('PUT', '/api/household/multi-label-import-default', saveMultiLabelImportDefaultRoute),
     route('POST', '/api/household/kiosk', createKioskLink),
+    route('POST', '/api/auth/reset-request', resetRequest),
+    route('POST', '/api/auth/reset-password', resetPassword),
+    route('GET', '/api/auth/reset-validate/:token', resetValidate),
   ];
 }
 
@@ -113,6 +124,73 @@ async function logout(ctx: Parameters<Route['handler']>[0]): Promise<void> {
   if (sessionId) deleteSession(ctx.db, sessionId);
   ctx.res.setHeader('Set-Cookie', clearSessionCookie());
   sendJson(ctx.res, 200, { ok: true });
+}
+
+async function resetRequest(ctx: Parameters<Route['handler']>[0]): Promise<void> {
+  if (!ctx.config.passwordResetEnabled) {
+    throw new HttpError(403, 'Password reset is not enabled on this server');
+  }
+  const secret = ctx.req.headers['x-reset-secret'];
+  if (!secret || secret !== ctx.config.passwordResetSecret) {
+    throw new HttpError(401, 'A server reset secret is required');
+  }
+  const body = await readJson(ctx.req);
+  if (!isRecord(body)) throw new HttpError(400, 'Expected a name');
+  const name = requiredText(body.name, 'Name');
+  const user = findUserByName(ctx.db, name);
+  if (!user) throw new HttpError(404, 'Person not found');
+
+  // Only one valid reset token per account at a time.
+  deletePasswordResetTokensForUser(ctx.db, user.id);
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
+  const { token } = createPasswordResetToken(ctx.db, user.id, expiresAt);
+  sendJson(ctx.res, 200, { token, expiresAt });
+}
+
+async function resetPassword(ctx: Parameters<Route['handler']>[0]): Promise<void> {
+  if (!ctx.config.passwordResetEnabled) {
+    throw new HttpError(403, 'Password reset is not enabled on this server');
+  }
+  const body = await readJson(ctx.req);
+  if (!isRecord(body)) throw new HttpError(400, 'Expected a token and password');
+  const token = requiredText(body.token, 'Token');
+  const password = assertPassword(requiredText(body.password, 'Password'));
+  const userId = consumePasswordResetToken(ctx.db, token);
+  if (!userId) throw new HttpError(400, 'Token is invalid, already used, or has expired');
+  updatePassword(ctx.db, userId, hashPassword(password));
+  deleteSessionsForUser(ctx.db, userId);
+  sendJson(ctx.res, 200, { ok: true });
+}
+
+async function resetValidate(ctx: Parameters<Route['handler']>[0]): Promise<void> {
+  if (!ctx.config.passwordResetEnabled) {
+    throw new HttpError(403, 'Password reset is not enabled on this server');
+  }
+  const token = requiredText(ctx.params.token, 'Token');
+  const row = lookupResetToken(ctx.db, token);
+  const now = new Date().toISOString();
+  const user =
+    row && row.usedAt === null && row.expiresAt > now
+      ? findUserById(ctx.db, row.userId)
+      : null;
+  const userName = user?.name ?? null;
+  const valid = userName !== null;
+  sendJson(ctx.res, 200, { valid, userName });
+}
+
+
+function lookupResetToken(
+  db: AppDatabase,
+  token: string,
+): { userId: string; usedAt: string | null; expiresAt: string } | null {
+  const tokenHash = hashToken(token);
+  const row = db.prepare(
+    'SELECT user_id, used_at, expires_at FROM password_reset_tokens WHERE token_hash = ?',
+  ).get(tokenHash) as
+    | { user_id: string; used_at: string | null; expires_at: string }
+    | undefined;
+  if (!row) return null;
+  return { userId: row.user_id, usedAt: row.used_at, expiresAt: row.expires_at };
 }
 
 async function createMember(ctx: Parameters<Route['handler']>[0]): Promise<void> {
