@@ -10,6 +10,7 @@ import { LibraryPage } from './pages/LibraryPage';
 import { MealKitsPage } from './pages/MealKitsPage';
 import { PlanPage } from './pages/PlanPage';
 import { LoginPage } from './pages/LoginPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WeightPage } from './pages/WeightPage';
 import { SetupPage } from './pages/SetupPage';
@@ -42,7 +43,12 @@ export function App() {
   }, [path]);
   if (!session) return <p className="app">Loading…</p>;
   if (session.setupRequired && path !== '/setup') return <SetupPage onReady={setSession} />;
-  if (session.mode === 'none' && path !== '/login' && path !== '/setup') return <LoginPage onReady={setSession} />;
+  if (session.mode === 'none') {
+    if (path === '/login') return <LoginPage onReady={setSession} search={query} />;
+    if (path === '/setup') return <SetupPage onReady={setSession} />;
+    if (path === '/reset-password') return <ResetPasswordPage search={query} />;
+    return <LoginPage onReady={setSession} search={query} />;
+  }
   if (session.mode === 'kiosk' && path !== '/family' && path !== '/login') {
     return <AppShell path="/family" kiosk><FamilyPage kiosk /></AppShell>;
   }
@@ -62,7 +68,10 @@ export function App() {
       {(path === '/foods/new' || path === '/foods/edit') && <FoodPage editId={path === '/foods/edit' ? editId : null} />}
       {(path === '/recipes/new' || path === '/recipes/edit') && <FoodPage custom editId={path === '/recipes/edit' ? editId : null} />}
       {path === '/' && <DashboardPage />}
-      {path === '/login' && <LoginPage onReady={setSession} />}
+      {path === '/login' && <LoginPage onReady={setSession} search={query} />}
+      {path === '/reset-password' && session.user && (
+        <p className="app">You're already signed in. <a href="/">Go home →</a></p>
+      )}
     </AppShell>
   );
 }

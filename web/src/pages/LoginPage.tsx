@@ -5,10 +5,11 @@ import { HelixMark } from '../components/HelixMark';
 import { navigate } from '../nav';
 import type { Session, User } from '../types';
 
-type LoginPageProps = { onReady: (session: Session) => void };
+type LoginPageProps = { onReady: (session: Session) => void; search?: string };
 
-export function LoginPage({ onReady }: LoginPageProps) {
+export function LoginPage({ onReady, search }: LoginPageProps) {
   const [error, setError] = useState<string | null>(null);
+  const resetPending = new URLSearchParams(search ?? '').get('reset') === '1';
   const { busy, run } = useAsyncAction();
   async function submit(form: FormData): Promise<void> {
     try {
@@ -33,6 +34,13 @@ export function LoginPage({ onReady }: LoginPageProps) {
         <label>Name<input name="name" required autoComplete="username" disabled={busy} /></label>
         <label>Password<input name="password" type="password" required autoComplete="current-password" disabled={busy} /></label>
         {error && <p className="notice" role="alert">{error}</p>}
+        {resetPending && (
+          <p className="notice">Your password was reset. Sign in with your new password.</p>
+        )}
+        <p className="notice">
+          Forgot your password?{' '}
+          <a href="/reset-password">Request a reset token from the server</a>.
+        </p>
         <button className="primary" type="submit" disabled={busy} aria-busy={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>

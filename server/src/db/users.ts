@@ -70,6 +70,13 @@ export function deleteUser(db: AppDatabase, id: string): void {
   db.prepare('DELETE FROM users WHERE id = ?').run(id);
 }
 
+export function updatePassword(db: AppDatabase, userId: string, passwordHash: string): void {
+  db.prepare('UPDATE users SET password_hash = @passwordHash WHERE id = @userId').run({
+    userId,
+    passwordHash,
+  });
+}
+
 export function countAdmins(db: AppDatabase): number {
   const row = db.prepare(`SELECT COUNT(*) AS count FROM users WHERE role = 'admin'`).get() as { count: number };
   return row.count;

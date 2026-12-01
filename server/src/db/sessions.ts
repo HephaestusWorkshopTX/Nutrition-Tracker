@@ -36,3 +36,7 @@ export function findSession(db: AppDatabase, id: string): SessionRecord | null {
 export function deleteSession(db: AppDatabase, id: string): void {
   db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
 }
+
+export function deleteSessionsForUser(db: AppDatabase, userId: string): void {
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+}

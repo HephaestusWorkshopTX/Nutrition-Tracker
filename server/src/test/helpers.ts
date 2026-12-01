@@ -6,7 +6,7 @@ import type { AppConfig } from '../config.js';
 import { DEFAULT_TARGETS } from '../domain/nutrients.js';
 import { createNutritionApp } from '../server.js';
 
-export function testConfig(): AppConfig {
+export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'nutrition-test-'));
   const uploadDir = path.join(dataDir, 'uploads');
   const tessdataDir = path.join(dataDir, 'tessdata');
@@ -33,11 +33,17 @@ export function testConfig(): AppConfig {
     publicOrigin: null,
     glassMl: 250,
     vapid: null,
+    passwordResetEnabled: false,
+    passwordResetSecret: null,
+    ...overrides,
   };
 }
 
-export async function withTestServer(run: (ctx: TestServer) => Promise<void>): Promise<void> {
-  const config = testConfig();
+export async function withTestServer(
+  run: (ctx: TestServer) => Promise<void>,
+  overrides: Partial<AppConfig> = {},
+): Promise<void> {
+  const config = testConfig(overrides);
   const app = createNutritionApp(config);
   await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', () => resolve()));
   const address = app.server.address() as AddressInfo;
@@ -58,12 +64,13 @@ export type TestServer = {
 export async function api<T>(
   port: number,
   path: string,
-  init?: { method?: string; body?: unknown; cookie?: string },
+  init?: { method?: string; headers?: Record<string, string>; body?: unknown; cookie?: string },
 ): Promise<{ status: number; body: T; cookie: string }> {
   const response = await fetch(`http://127.0.0.1:${port}${path}`, {
     method: init?.method ?? 'GET',
     headers: {
       'Content-Type': 'application/json',
+      ...init?.headers,
       ...(init?.cookie ? { Cookie: init.cookie } : {}),
     },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
