@@ -226,6 +226,16 @@ deploy_preflight_compose() {
   done
 }
 
+deploy_install_deps() {
+  local script_dir="$1"
+  # Host-side node_modules must match package.json or `npm test` fails on
+  # missing deps (e.g. nodemailer added for email password reset).
+  # `npm install` is incremental — fast when nothing changed, unlike `npm ci`
+  # which wipes node_modules (painful on the SSHFS-mounted deploy host).
+  npm --prefix "$script_dir/server" install
+  npm --prefix "$script_dir/web" install
+}
+
 deploy_run_tests() {
   local script_dir="$1"
   if ! command -v npm >/dev/null 2>&1; then
@@ -236,6 +246,7 @@ deploy_run_tests() {
     echo "ERROR: package.json not found in $script_dir"
     exit 1
   fi
+  deploy_install_deps "$script_dir"
   if ! npm test; then
     deploy_fail "Tests failed. Full log: $script_dir/local/test-last-run.log"
     exit 1
