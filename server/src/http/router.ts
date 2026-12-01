@@ -14,7 +14,10 @@ export type Ctx = {
   url: URL;
   params: Record<string, string>;
   auth: Auth;
+  /** Effective config: env values with admin-saved server_settings overrides applied. */
   config: AppConfig;
+  /** Env-derived config before server_settings overrides (used by the settings API itself). */
+  envConfig: AppConfig;
   db: AppDatabase;
 };
 

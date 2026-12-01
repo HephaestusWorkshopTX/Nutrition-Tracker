@@ -107,6 +107,7 @@ End-to-end: **`POST /api/uploads`** → OCR candidates → slot merge → **`bui
 | Weight prefs + entries | `server/src/routes/weightRoutes.ts`, `weightStatus.ts` | — |
 | Meal plan (OpenCookbook) | `server/src/routes/mealPlanRoutes.ts` | — |
 | Goal alert dismiss | `server/src/routes/alertRoutes.ts` | — |
+| Server settings (admin) | `server/src/routes/settingsRoutes.ts` | `GET/PUT /api/settings/server` |
 
 ## Web pages
 
@@ -183,6 +184,7 @@ Shell / nav: `web/src/components/AppShell.tsx`.
 | Weight | `server/src/db/weight.ts` |
 | Meal plan entries | `server/src/db/mealPlan.ts` |
 | Uploads | `server/src/db/uploads.ts` |
+| Server settings overrides | `server/src/db/serverSettings.ts` | `listServerSettings`, `setServerSettings` |
 
 ## Tests
 

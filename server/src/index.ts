@@ -1,6 +1,7 @@
-import { loadConfig } from './config.js';
-import { readAutoBackupIntervalHours, scheduleDatabaseBackups } from './db/backup.js';
-import { readWalCheckpointIntervalMinutes, scheduleWalCheckpoints } from './db/persistence.js';
+import { loadConfig, resolveRuntimeConfig } from './config.js';
+import { scheduleDatabaseBackups } from './db/backup.js';
+import { scheduleWalCheckpoints } from './db/persistence.js';
+import { listServerSettings } from './db/serverSettings.js';
 import { appendRuntimeEvent, buildBootFailureReport, emitStartupFailure } from './log/startupFailure.js';
 import { createNutritionApp } from './server.js';
 
@@ -46,13 +47,18 @@ process.once('SIGTERM', () => shutdown('SIGTERM'));
 process.once('SIGINT', () => shutdown('SIGINT'));
 
 app.server.listen(config.port, '0.0.0.0', () => {
-  const walMinutes = readWalCheckpointIntervalMinutes();
+  // Admin-saved server settings override env values for the schedulers.
+  const runtime = resolveRuntimeConfig(config, listServerSettings(app.db));
+  const walMinutes = runtime.walCheckpointMinutes;
   if (walMinutes > 0) {
     scheduleWalCheckpoints(app.db, walMinutes);
   }
-  const backupHours = readAutoBackupIntervalHours();
+  const backupHours = runtime.autoBackupHours;
   if (backupHours > 0) {
-    scheduleDatabaseBackups(app.db, config.dataDir, backupHours, (line) => appendRuntimeEvent(config.dataDir, line));
+    scheduleDatabaseBackups(app.db, config.dataDir, backupHours, (line) => appendRuntimeEvent(config.dataDir, line), {
+      keepCount: runtime.backupKeepCount,
+      backupDir: runtime.backupDir,
+    });
   }
   appendRuntimeEvent(config.dataDir, `listening port=${config.port} wal_min=${walMinutes} backup_h=${backupHours}`);
   console.log(`Nutrition Tracker listening on ${config.port}`);

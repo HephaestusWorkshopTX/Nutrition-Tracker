@@ -8,21 +8,27 @@ export type SmtpConfig = {
   from: string | null;
 };
 
-let transporter: nodemailer.Transporter | null = null;
+let cachedTransport: { key: string; transporter: nodemailer.Transporter } | null = null;
 
 /**
  * Build (or reuse) a nodemailer SMTP transporter from the server config.
- * Returns null when SMTP is not configured (email features are silently off).
+ * The cache is keyed on the SMTP settings so admin-saved changes take
+ * effect without a restart. Returns null when SMTP is not configured.
  */
 export function createSmtpTransport(config: SmtpConfig): nodemailer.Transporter | null {
-  if (!config.host || !config.from) return null;
-  if (transporter) return transporter;
-  transporter = nodemailer.createTransport({
+  if (!config.host || !config.from) {
+    cachedTransport = null;
+    return null;
+  }
+  const key = JSON.stringify([config.host, config.port, config.user, config.pass, config.from]);
+  if (cachedTransport?.key === key) return cachedTransport.transporter;
+  const transporter = nodemailer.createTransport({
     host: config.host,
     port: config.port,
     secure: config.port === 465,
     auth: config.user && config.pass ? { user: config.user, pass: config.pass } : undefined,
   });
+  cachedTransport = { key, transporter };
   return transporter;
 }
 

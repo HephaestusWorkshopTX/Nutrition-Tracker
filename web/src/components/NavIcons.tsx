@@ -179,6 +179,15 @@ export function IconChevronRight({ className }: IconProps) {
   );
 }
 
+/** Down chevron for expandable sections */
+export function IconChevronDown({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path {...stroke} d="M5.5 9.5 12 16l6.5-6.5" />
+    </svg>
+  );
+}
+
 export function IconTrash({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true">

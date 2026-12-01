@@ -474,18 +474,23 @@ label > select { width: 100%; min-width: 0; }
   min-width: 0;
 }
 .settings-page .card,
-.settings-page form.card {
+.settings-page form.card,
+.settings-page .settings-pane {
   display: grid;
   gap: 0.25rem;
   align-content: start;
 }
 .settings-page .card h2,
-.settings-page form.card h2 {
+.settings-page form.card h2,
+.settings-page .settings-pane > h3 {
   margin: 0 0 0.35rem;
+  font-size: 1rem;
 }
+.settings-page .settings-pane > h3:first-child { margin-top: 0; }
 .settings-page .card > p,
 .settings-page form.card > p,
-.settings-page .card .stack > p {
+.settings-page .card .stack > p,
+.settings-page .settings-pane > p {
   margin: 0;
 }
 .settings-page .card > p + p,
@@ -493,8 +498,64 @@ label > select { width: 100%; min-width: 0; }
 .settings-page .card > p + label,
 .settings-page form.card > p + label,
 .settings-page .card > p + .segmented,
-.settings-page form.card > p + label {
+.settings-page form.card > p + label,
+.settings-page .settings-pane > p + p,
+.settings-page .settings-pane > p + label,
+.settings-page .settings-pane > p + .segmented {
   margin-top: 0.35rem;
+}
+.settings-drawer-body {
+  display: grid;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.settings-drawer-body > .settings-pane + .settings-pane {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.settings-drawer-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+.settings-drawer-summary::-webkit-details-marker { display: none; }
+.settings-drawer-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.settings-drawer-title { font-weight: 600; font-size: 1rem; }
+.settings-drawer-hint { font-size: 0.82rem; }
+.settings-drawer-chevron {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+.settings-drawer[open] .settings-drawer-chevron { transform: rotate(180deg); }
+.settings-drawer[open] .settings-drawer-summary { margin-bottom: 0; }
+.settings-server-group {
+  display: grid;
+  gap: 0.25rem;
+}
+.settings-server-group + .settings-server-group {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.settings-server-group > h3 { margin: 0 0 0.15rem; font-size: 0.95rem; }
+.settings-server-group > p { margin: 0 0 0.15rem; }
+.settings-field-hint {
+  display: block;
+  font-size: 0.78rem;
+  margin-top: 2px;
 }
 .settings-page label {
   margin: 0.35rem 0 0;

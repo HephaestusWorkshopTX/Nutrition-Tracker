@@ -37,6 +37,10 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     passwordResetSecret: null,
     smtp: { host: null, port: 587, user: null, pass: null, from: null },
     emailResetEnabled: false,
+    walCheckpointMinutes: 5,
+    autoBackupHours: 24,
+    backupKeepCount: 14,
+    backupDir: null,
     ...overrides,
   };
 }

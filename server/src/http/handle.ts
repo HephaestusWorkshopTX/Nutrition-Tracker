@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { AppConfig } from '../config.js';
+import { resolveRuntimeConfig, type AppConfig } from '../config.js';
 import type { AppDatabase } from '../db/database.js';
+import { listServerSettings } from '../db/serverSettings.js';
 import { loadAuth } from './access.js';
 import { HttpError } from './errors.js';
 import { sendError } from './respond.js';
@@ -16,6 +17,12 @@ type HandleDeps = {
 export async function handleHttpRequest(req: IncomingMessage, res: ServerResponse, deps: HandleDeps): Promise<void> {
   const { config, db, routes } = deps;
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+  let effectiveConfig = config;
+  try {
+    effectiveConfig = resolveRuntimeConfig(config, listServerSettings(db));
+  } catch {
+    // Settings table unavailable (e.g. fresh bootstrap) — env config still applies.
+  }
   if (req.method === 'GET' && !url.pathname.startsWith('/api/') && serveStatic(res, config.publicDir, url.pathname)) return;
   const matched = matchRoute(routes, req.method ?? 'GET', url.pathname);
   if (!matched) {
@@ -31,7 +38,8 @@ export async function handleHttpRequest(req: IncomingMessage, res: ServerRespons
     url,
     params: matched.params,
     auth: loadAuth(db, req),
-    config,
+    config: effectiveConfig,
+    envConfig: config,
     db,
   });
 }
