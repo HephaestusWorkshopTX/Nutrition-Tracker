@@ -57,7 +57,8 @@ export function AddLogPage({ currentUserId }: { currentUserId: string | null }) 
   const options = currentUserId && !members.some((member) => member.id === currentUserId)
     ? [{ id: currentUserId, name: '' }, ...members]
     : members;
-  const fields = members.find((member) => member.id === forUserId)?.nutrientFields ?? ownFields;
+  const memberFields = members.find((member) => member.id === forUserId)?.nutrientFields;
+  const fields = (forUserId === currentUserId ? ownFields : null) ?? memberFields ?? ownFields;
   useEffect(() => {
     if (!fields) return;
     setQuickNutrients((current) => ({
