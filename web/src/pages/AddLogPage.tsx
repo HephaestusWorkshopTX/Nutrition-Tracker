@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { postMealLog } from '../offline/mutations';
-import { mergeFoodsCache, readTargetsCache } from '../offline/db';
+import { mergeFoodsCache, readDashboardCache, readTargetsCache, saveDashboardCache } from '../offline/db';
 import { FoodLibraryPicker, type LibraryShelf } from '../components/FoodLibraryPicker';
 import { useAsyncAction } from '../lib/useAsyncAction';
 import { navigate, nowLocalInput } from '../nav';
@@ -13,6 +13,7 @@ const SLOTS: MealLog['slot'][] = ['meal', 'side', 'snack', 'dessert', 'drink'];
 type LogMode = 'library' | 'quick';
 
 type Member = { id: string; name: string };
+const MEMBERS_CACHE_KEY = 'household-members';
 
 export function AddLogPage({ currentUserId }: { currentUserId: string | null }) {
   const [mode, setMode] = useState<LogMode>('library');
@@ -48,7 +49,15 @@ export function AddLogPage({ currentUserId }: { currentUserId: string | null }) 
   }, []);
 
   useEffect(() => {
-    void api<{ users: Member[] }>('/api/users').then((result) => setMembers(result.users)).catch(() => setMembers([]));
+    void api<{ users: Member[] }>('/api/users')
+      .then((result) => {
+        setMembers(result.users);
+        void saveDashboardCache(MEMBERS_CACHE_KEY, result.users);
+      })
+      .catch(async () => {
+        const cached = await readDashboardCache<Member[]>(MEMBERS_CACHE_KEY);
+        setMembers(cached?.payload ?? []);
+      });
   }, []);
 
   useEffect(() => {
