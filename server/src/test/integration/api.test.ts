@@ -271,6 +271,22 @@ test('log for another member: offline replay with the same clientMutationId stay
   });
 });
 
+test('log for another member: /api/users lists each member\'s custom nutrient fields without goal amounts', async () => {
+  await withTestServer(async ({ port }) => {
+    const { sam, riley } = await setupTwoMembers(port);
+    const saved = await api(port, '/api/targets', {
+      method: 'PUT',
+      cookie: riley.cookie,
+      body: { ...DEFAULT_TARGETS, extras: [{ key: 'caffeine', label: 'Caffeine', amount: 200, unit: 'mg' }] },
+    });
+    assert.equal(saved.status, 200);
+    const users = await api<{ users: Array<{ id: string; nutrientFields: unknown[] }> }>(port, '/api/users', { cookie: sam.cookie });
+    const fieldsFor = (id: string) => users.body.users.find((row) => row.id === id)?.nutrientFields;
+    assert.deepEqual(fieldsFor(riley.id), [{ key: 'caffeine', label: 'Caffeine', unit: 'mg' }]);
+    assert.deepEqual(fieldsFor(sam.id), DEFAULT_TARGETS.extras.map(({ key, label, unit }) => ({ key, label, unit })));
+  });
+});
+
 test('log for another member: rejects unknown members and requires sign-in', async () => {
   await withTestServer(async ({ port }) => {
     const { sam, day } = await setupTwoMembers(port);

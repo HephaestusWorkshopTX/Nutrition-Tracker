@@ -12,7 +12,7 @@ import { EMPTY_NUTRIENTS, type Food, type MealLog, type Nutrients, type Targets 
 const SLOTS: MealLog['slot'][] = ['meal', 'side', 'snack', 'dessert', 'drink'];
 type LogMode = 'library' | 'quick';
 
-type Member = { id: string; name: string };
+type Member = { id: string; name: string; nutrientFields?: Array<{ key: string; label: string; unit: string }> };
 const MEMBERS_CACHE_KEY = 'household-members';
 
 export function AddLogPage({ currentUserId }: { currentUserId: string | null }) {
@@ -59,6 +59,21 @@ export function AddLogPage({ currentUserId }: { currentUserId: string | null }) 
         setMembers(cached?.payload ?? []);
       });
   }, []);
+
+  const options = currentUserId && !members.some((member) => member.id === currentUserId)
+    ? [{ id: currentUserId, name: '' }, ...members]
+    : members;
+  const fields = members.find((member) => member.id === forUserId)?.nutrientFields;
+  useEffect(() => {
+    if (!fields) return;
+    setQuickNutrients((current) => ({
+      ...current,
+      extras: fields.map((field) => ({
+        ...field,
+        amount: current.extras.find((extra) => extra.key === field.key)?.amount ?? 0,
+      })),
+    }));
+  }, [fields]);
 
   useEffect(() => {
     if (food) void mergeFoodsCache([food]);
@@ -134,12 +149,12 @@ export function AddLogPage({ currentUserId }: { currentUserId: string | null }) 
           </button>
         ))}
         </div>
-        {members.length > 1 && (
+        {options.length > 1 && (
           <label className="add-log-for">
             Log for
             <select value={forUserId ?? ''} onChange={(event) => setForUserId(event.target.value)}>
-              {members.map((member) => (
-                <option key={member.id} value={member.id}>{member.id === currentUserId ? `${member.name} (me)` : member.name}</option>
+              {options.map((member) => (
+                <option key={member.id} value={member.id}>{member.id === currentUserId ? (member.name ? `${member.name} (me)` : 'Me') : member.name}</option>
               ))}
             </select>
           </label>

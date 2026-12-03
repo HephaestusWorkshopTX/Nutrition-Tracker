@@ -79,7 +79,11 @@ export function authRoutes(): Route[] {
     route('POST', '/api/auth/logout', logout),
     route('GET', '/api/users', async (ctx) => {
       requireUser(ctx.auth);
-      sendJson(ctx.res, 200, { users: listUsers(ctx.db) });
+      const users = listUsers(ctx.db).map((user) => ({
+        ...user,
+        nutrientFields: (getTargets(ctx.db, user.id) ?? DEFAULT_TARGETS).extras.map(({ key, label, unit }) => ({ key, label, unit })),
+      }));
+      sendJson(ctx.res, 200, { users });
     }),
     route('POST', '/api/users', createMember),
     route('DELETE', '/api/users/:id', removeMember),
