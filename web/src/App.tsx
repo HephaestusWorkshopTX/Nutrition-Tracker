@@ -56,7 +56,7 @@ export function App() {
     <AppShell path={path} kiosk={session.mode === 'kiosk'}>
       {path === '/family' && session.mode !== 'kiosk' && <FamilyHomeRedirect />}
       {path === '/family' && session.mode === 'kiosk' && <FamilyPage kiosk />}
-      {path === '/add' && <AddLogPage />}
+      {path === '/add' && <AddLogPage currentUserId={session.user?.id ?? null} />}
       {path === '/plan' && <PlanPage />}
       {path === '/shop' && <PlanPage />}
       {path === '/library' && <LibraryPage />}

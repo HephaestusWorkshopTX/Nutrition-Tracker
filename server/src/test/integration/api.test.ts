@@ -152,6 +152,44 @@ test('meal log clientMutationId is idempotent', async () => {
   });
 });
 
+test('a member can log food for another household member', async () => {
+  await withTestServer(async ({ port }) => {
+    const setup = await api<{ user: { id: string } }>(port, '/api/setup', {
+      method: 'POST',
+      body: { name: 'Sam', password: 'password1', householdName: 'Home' },
+    });
+    const member = await api<{ user: { id: string } }>(port, '/api/users', {
+      method: 'POST',
+      cookie: setup.cookie,
+      body: { name: 'Riley', password: 'password1', role: 'member' },
+    });
+    assert.equal(member.status, 201);
+    const riley = await api(port, '/api/auth/login', { method: 'POST', body: { name: 'Riley', password: 'password1' } });
+    const day = await householdToday(port, setup.cookie);
+    const entry = {
+      adHoc: true,
+      name: 'Banana',
+      slot: 'snack',
+      servings: 1,
+      eatenAt: `${day}T10:00`,
+      nutrients: { calories: 105, protein: 1, fiber: 3, fat: 0, carbs: 27, sodium: 1, extras: [] },
+    };
+
+    const forSam = await api(port, '/api/logs', { method: 'POST', cookie: riley.cookie, body: { ...entry, userId: setup.body.user.id } });
+    assert.equal(forSam.status, 201);
+    const forRiley = await api(port, '/api/logs', { method: 'POST', cookie: setup.cookie, body: { ...entry, name: 'Apple', userId: member.body.user.id } });
+    assert.equal(forRiley.status, 201);
+
+    const samDay = await api<{ logs: Array<{ name: string }> }>(port, `/api/dashboard?date=${day}`, { cookie: setup.cookie });
+    assert.deepEqual(samDay.body.logs.map((row) => row.name), ['Banana']);
+    const rileyDay = await api<{ logs: Array<{ name: string }> }>(port, `/api/dashboard?date=${day}`, { cookie: riley.cookie });
+    assert.deepEqual(rileyDay.body.logs.map((row) => row.name), ['Apple']);
+
+    const unknown = await api(port, '/api/logs', { method: 'POST', cookie: riley.cookie, body: { ...entry, userId: 'nobody' } });
+    assert.equal(unknown.status, 404);
+  });
+});
+
 test('dashboard goal alerts and dismissals', async () => {
   await withTestServer(async ({ port }) => {
     const setup = await api<{ user: { name: string } }>(port, '/api/setup', {

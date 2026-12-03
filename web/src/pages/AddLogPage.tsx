@@ -12,7 +12,9 @@ import { EMPTY_NUTRIENTS, type Food, type MealLog, type Nutrients, type Targets 
 const SLOTS: MealLog['slot'][] = ['meal', 'side', 'snack', 'dessert', 'drink'];
 type LogMode = 'library' | 'quick';
 
-export function AddLogPage() {
+type Member = { id: string; name: string };
+
+export function AddLogPage({ currentUserId }: { currentUserId: string | null }) {
   const [mode, setMode] = useState<LogMode>('library');
   const [slot, setSlot] = useState<MealLog['slot']>('meal');
   const [shelf, setShelf] = useState<LibraryShelf>('foods');
@@ -25,6 +27,8 @@ export function AddLogPage() {
   const [entryTotals, setEntryTotals] = useState(false);
   const [quickNutrients, setQuickNutrients] = useState<Nutrients>(EMPTY_NUTRIENTS);
   const [error, setError] = useState<string | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [forUserId, setForUserId] = useState<string | null>(currentUserId);
   const { busy: saveBusy, run: runSave } = useAsyncAction();
 
   useEffect(() => {
@@ -44,6 +48,10 @@ export function AddLogPage() {
   }, []);
 
   useEffect(() => {
+    void api<{ users: Member[] }>('/api/users').then((result) => setMembers(result.users)).catch(() => setMembers([]));
+  }, []);
+
+  useEffect(() => {
     if (food) void mergeFoodsCache([food]);
     setDrinkMlEdited(false);
   }, [food]);
@@ -55,12 +63,17 @@ export function AddLogPage() {
     setDrinkMlEdited(true);
   }
 
+  const otherMember = forUserId && forUserId !== currentUserId ? members.find((member) => member.id === forUserId) ?? null : null;
+  const target = otherMember ? { userId: otherMember.id } : {};
+  const saveLabel = otherMember ? `Add to ${otherMember.name}'s day` : 'Add to today';
+
   const createHref = shelf === 'foods' ? '/foods/new' : '/recipes/new';
   const createLabel = shelf === 'foods' ? 'New food from label' : 'New recipe';
 
   async function saveLibrary(): Promise<void> {
     if (!food) return;
     await postMealLog({
+      ...target,
       foodId: food.id,
       slot,
       servings: Number(servings),
@@ -72,6 +85,7 @@ export function AddLogPage() {
 
   async function saveQuick(): Promise<void> {
     await postMealLog({
+      ...target,
       adHoc: true,
       name: quickName.trim(),
       slot,
@@ -111,6 +125,16 @@ export function AddLogPage() {
           </button>
         ))}
         </div>
+        {members.length > 1 && (
+          <label className="add-log-for">
+            Log for
+            <select value={forUserId ?? ''} onChange={(event) => setForUserId(event.target.value)}>
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>{member.id === currentUserId ? `${member.name} (me)` : member.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
       </header>
 
       {mode === 'library' && !food && (
@@ -140,7 +164,7 @@ export function AddLogPage() {
           )}
           {error && <p className="notice">{error}</p>}
           <button className="primary form-save" type="submit" disabled={saveBusy} aria-busy={saveBusy}>
-            {saveBusy ? 'Adding…' : 'Add to today'}
+            {saveBusy ? 'Adding…' : saveLabel}
           </button>
         </form>
       )}
@@ -190,7 +214,7 @@ export function AddLogPage() {
           )}
           {error && <p className="notice">{error}</p>}
           <button className="primary form-save" type="submit" disabled={saveBusy} aria-busy={saveBusy}>
-            {saveBusy ? 'Adding…' : 'Add to today'}
+            {saveBusy ? 'Adding…' : saveLabel}
           </button>
         </form>
       )}
