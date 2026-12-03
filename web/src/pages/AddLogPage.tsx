@@ -12,7 +12,8 @@ import { EMPTY_NUTRIENTS, type Food, type MealLog, type Nutrients, type Targets 
 const SLOTS: MealLog['slot'][] = ['meal', 'side', 'snack', 'dessert', 'drink'];
 type LogMode = 'library' | 'quick';
 
-type Member = { id: string; name: string; nutrientFields?: Array<{ key: string; label: string; unit: string }> };
+type NutrientField = { key: string; label: string; unit: string };
+type Member = { id: string; name: string; nutrientFields?: NutrientField[] };
 const MEMBERS_CACHE_KEY = 'household-members';
 
 export function AddLogPage({ currentUserId }: { currentUserId: string | null }) {
@@ -29,22 +30,15 @@ export function AddLogPage({ currentUserId }: { currentUserId: string | null }) 
   const [quickNutrients, setQuickNutrients] = useState<Nutrients>(EMPTY_NUTRIENTS);
   const [error, setError] = useState<string | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
+  const [ownFields, setOwnFields] = useState<NutrientField[] | null>(null);
   const [forUserId, setForUserId] = useState<string | null>(currentUserId);
   const { busy: saveBusy, run: runSave } = useAsyncAction();
 
   useEffect(() => {
-    void api<{ targets: Targets }>('/api/targets').then((result) => {
-      setQuickNutrients({
-        ...EMPTY_NUTRIENTS,
-        extras: result.targets.extras.map((extra) => ({ ...extra, amount: 0 })),
-      });
-    }).catch(async () => {
+    const toFields = (targets: Targets) => targets.extras.map(({ key, label, unit }) => ({ key, label, unit }));
+    void api<{ targets: Targets }>('/api/targets').then((result) => setOwnFields(toFields(result.targets))).catch(async () => {
       const cached = await readTargetsCache();
-      if (!cached) return;
-      setQuickNutrients({
-        ...EMPTY_NUTRIENTS,
-        extras: cached.extras.map((extra) => ({ ...extra, amount: 0 })),
-      });
+      if (cached) setOwnFields(toFields(cached));
     });
   }, []);
 
@@ -63,7 +57,7 @@ export function AddLogPage({ currentUserId }: { currentUserId: string | null }) 
   const options = currentUserId && !members.some((member) => member.id === currentUserId)
     ? [{ id: currentUserId, name: '' }, ...members]
     : members;
-  const fields = members.find((member) => member.id === forUserId)?.nutrientFields;
+  const fields = members.find((member) => member.id === forUserId)?.nutrientFields ?? ownFields;
   useEffect(() => {
     if (!fields) return;
     setQuickNutrients((current) => ({
