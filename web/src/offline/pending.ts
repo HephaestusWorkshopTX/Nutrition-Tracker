@@ -26,6 +26,7 @@ export async function pendingPreviewsForDate(localDate: string): Promise<Pending
 
   for (const entry of entries) {
     if (entry.kind === 'meal') {
+      if (typeof entry.body.userId === 'string') continue;
       const date = localDateFromBody(entry.body);
       if (date !== localDate) continue;
       const foodId = typeof entry.body.foodId === 'string' ? entry.body.foodId : null;

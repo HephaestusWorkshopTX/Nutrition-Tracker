@@ -1,4 +1,5 @@
 import { getFood } from '../db/foods.js';
+import { findUserById } from '../db/users.js';
 import { deleteHydrationLog, deleteMeal, insertMeal, insertWater } from '../db/logs.js';
 import { drinkVolume } from '../domain/drinks.js';
 import { isRecord, requiredNumber, requiredText } from '../domain/guards.js';
@@ -35,9 +36,10 @@ async function createLog(ctx: Ctx): Promise<void> {
   const user = requireUser(ctx.auth);
   const body = await readJson(ctx.req);
   if (!isRecord(body)) throw new HttpError(400, 'Expected a meal log');
+  const userId = logTargetUserId(ctx, user.id, body.userId);
   if (body.adHoc === true) {
-    const { id, localDate } = createAdHocLog(ctx, user.id, body);
-    await notifyGoalAlertsAfterLog(ctx.db, ctx.config, user.id, localDate, householdZone(ctx));
+    const { id, localDate } = createAdHocLog(ctx, userId, body);
+    await notifyGoalAlertsAfterLog(ctx.db, ctx.config, userId, localDate, householdZone(ctx));
     sendJson(ctx.res, 201, { ok: true, id });
     return;
   }
@@ -52,7 +54,7 @@ async function createLog(ctx: Ctx): Promise<void> {
   const localDate = readLocalDate(requiredText(body.eatenAt, 'Time').slice(0, 10), householdZone(ctx));
   const clientMutationId = optionalMutationId(body.clientMutationId);
   const id = insertMeal(ctx.db, {
-    userId: user.id,
+    userId,
     foodId: food.id,
     name: food.name,
     slot,
@@ -63,8 +65,15 @@ async function createLog(ctx: Ctx): Promise<void> {
     drinkMl: volume,
     clientMutationId,
   });
-  await notifyGoalAlertsAfterLog(ctx.db, ctx.config, user.id, localDate, householdZone(ctx));
+  await notifyGoalAlertsAfterLog(ctx.db, ctx.config, userId, localDate, householdZone(ctx));
   sendJson(ctx.res, 201, { ok: true, id });
+}
+
+/** Any signed-in household member may log food for any other member. */
+function logTargetUserId(ctx: Ctx, selfId: string, value: unknown): string {
+  if (value === null || value === undefined || value === selfId) return selfId;
+  if (typeof value !== 'string' || !findUserById(ctx.db, value)) throw new HttpError(404, 'Household member not found');
+  return value;
 }
 
 function createAdHocLog(ctx: Ctx, userId: string, body: Record<string, unknown>): { id: string; localDate: string } {

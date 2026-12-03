@@ -152,6 +152,154 @@ test('meal log clientMutationId is idempotent', async () => {
   });
 });
 
+async function setupTwoMembers(port: number): Promise<{
+  sam: { id: string; cookie: string };
+  riley: { id: string; cookie: string };
+  day: string;
+}> {
+  const setup = await api<{ user: { id: string } }>(port, '/api/setup', {
+    method: 'POST',
+    body: { name: 'Sam', password: 'password1', householdName: 'Home' },
+  });
+  const member = await api<{ user: { id: string } }>(port, '/api/users', {
+    method: 'POST',
+    cookie: setup.cookie,
+    body: { name: 'Riley', password: 'password1', role: 'member' },
+  });
+  assert.equal(member.status, 201);
+  const login = await api(port, '/api/auth/login', { method: 'POST', body: { name: 'Riley', password: 'password1' } });
+  assert.equal(login.status, 200);
+  const day = await householdToday(port, setup.cookie);
+  return {
+    sam: { id: setup.body.user.id, cookie: setup.cookie },
+    riley: { id: member.body.user.id, cookie: login.cookie },
+    day,
+  };
+}
+
+function snack(day: string, name: string): Record<string, unknown> {
+  return {
+    adHoc: true,
+    name,
+    slot: 'snack',
+    servings: 1,
+    eatenAt: `${day}T10:00`,
+    nutrients: { calories: 105, protein: 1, fiber: 3, fat: 0, carbs: 27, sodium: 1, extras: [] },
+  };
+}
+
+async function dayLogNames(port: number, cookie: string, day: string): Promise<string[]> {
+  const dashboard = await api<{ logs: Array<{ name: string }> }>(port, `/api/dashboard?date=${day}`, { cookie });
+  return dashboard.body.logs.map((row) => row.name).sort();
+}
+
+test('log for another member: quick entries land on the chosen member only', async () => {
+  await withTestServer(async ({ port }) => {
+    const { sam, riley, day } = await setupTwoMembers(port);
+    const forSam = await api(port, '/api/logs', { method: 'POST', cookie: riley.cookie, body: { ...snack(day, 'Banana'), userId: sam.id } });
+    assert.equal(forSam.status, 201);
+    const forRiley = await api(port, '/api/logs', { method: 'POST', cookie: sam.cookie, body: { ...snack(day, 'Apple'), userId: riley.id } });
+    assert.equal(forRiley.status, 201);
+    const self = await api(port, '/api/logs', { method: 'POST', cookie: sam.cookie, body: { ...snack(day, 'Pear'), userId: sam.id } });
+    assert.equal(self.status, 201);
+    const omitted = await api(port, '/api/logs', { method: 'POST', cookie: riley.cookie, body: snack(day, 'Plum') });
+    assert.equal(omitted.status, 201);
+
+    assert.deepEqual(await dayLogNames(port, sam.cookie, day), ['Banana', 'Pear']);
+    assert.deepEqual(await dayLogNames(port, riley.cookie, day), ['Apple', 'Plum']);
+
+    const family = await api<{ members: Array<{ user: { id: string }; logs: Array<{ name: string }> }> }>(
+      port,
+      `/api/family?date=${day}`,
+      { cookie: sam.cookie },
+    );
+    const familyNames = (id: string) => family.body.members.find((row) => row.user.id === id)?.logs.map((row) => row.name).sort();
+    assert.deepEqual(familyNames(sam.id), ['Banana', 'Pear']);
+    assert.deepEqual(familyNames(riley.id), ['Apple', 'Plum']);
+  });
+});
+
+test('log for another member: library food uses the chosen member and their goal alerts', async () => {
+  await withTestServer(async ({ port }) => {
+    const { sam, riley, day } = await setupTwoMembers(port);
+    await api(port, '/api/targets', { method: 'PUT', cookie: riley.cookie, body: { ...DEFAULT_TARGETS, calories: 2000 } });
+    const food = await api<{ food: { id: string } }>(port, '/api/foods', {
+      method: 'POST',
+      cookie: sam.cookie,
+      body: {
+        name: 'Lasagna tray',
+        brand: null,
+        kind: 'packaged',
+        servingLabel: '1 tray',
+        nutrients: { calories: 950, protein: 40, fiber: 6, fat: 45, carbs: 90, sodium: 1800, extras: [] },
+        isFavorite: false,
+        isDrink: false,
+        drinkMl: null,
+        source: 'manual',
+      },
+    });
+    assert.equal(food.status, 201);
+    const log = await api(port, '/api/logs', {
+      method: 'POST',
+      cookie: sam.cookie,
+      body: { foodId: food.body.food.id, slot: 'meal', servings: 2, eatenAt: `${day}T19:00`, drinkMl: null, userId: riley.id },
+    });
+    assert.equal(log.status, 201);
+
+    const rileyDay = await api<{ totals: { calories: number }; alerts: Array<{ id: string }> }>(
+      port,
+      `/api/dashboard?date=${day}`,
+      { cookie: riley.cookie },
+    );
+    assert.equal(rileyDay.body.totals.calories, 1900);
+    assert.ok(rileyDay.body.alerts.some((alert) => alert.id === 'calories-soft'));
+    const samDay = await api<{ totals: { calories: number } }>(port, `/api/dashboard?date=${day}`, { cookie: sam.cookie });
+    assert.equal(samDay.body.totals.calories, 0);
+  });
+});
+
+test('log for another member: offline replay with the same clientMutationId stays idempotent', async () => {
+  await withTestServer(async ({ port }) => {
+    const { sam, riley, day } = await setupTwoMembers(port);
+    const body = { ...snack(day, 'Granola bar'), userId: riley.id, clientMutationId: '22222222-2222-4222-8222-222222222222' };
+    const first = await api<{ id: string }>(port, '/api/logs', { method: 'POST', cookie: sam.cookie, body });
+    const second = await api<{ id: string }>(port, '/api/logs', { method: 'POST', cookie: sam.cookie, body });
+    assert.equal(first.status, 201);
+    assert.equal(second.body.id, first.body.id);
+    assert.deepEqual(await dayLogNames(port, riley.cookie, day), ['Granola bar']);
+    assert.deepEqual(await dayLogNames(port, sam.cookie, day), []);
+  });
+});
+
+test('log for another member: /api/users lists each member\'s custom nutrient fields without goal amounts', async () => {
+  await withTestServer(async ({ port }) => {
+    const { sam, riley } = await setupTwoMembers(port);
+    const saved = await api(port, '/api/targets', {
+      method: 'PUT',
+      cookie: riley.cookie,
+      body: { ...DEFAULT_TARGETS, extras: [{ key: 'caffeine', label: 'Caffeine', amount: 200, unit: 'mg' }] },
+    });
+    assert.equal(saved.status, 200);
+    const users = await api<{ users: Array<{ id: string; nutrientFields: unknown[] }> }>(port, '/api/users', { cookie: sam.cookie });
+    const fieldsFor = (id: string) => users.body.users.find((row) => row.id === id)?.nutrientFields;
+    assert.deepEqual(fieldsFor(riley.id), [{ key: 'caffeine', label: 'Caffeine', unit: 'mg' }]);
+    assert.deepEqual(fieldsFor(sam.id), DEFAULT_TARGETS.extras.map(({ key, label, unit }) => ({ key, label, unit })));
+  });
+});
+
+test('log for another member: rejects unknown members and requires sign-in', async () => {
+  await withTestServer(async ({ port }) => {
+    const { sam, day } = await setupTwoMembers(port);
+    const unknown = await api(port, '/api/logs', { method: 'POST', cookie: sam.cookie, body: { ...snack(day, 'Ghost'), userId: 'nobody' } });
+    assert.equal(unknown.status, 404);
+    const wrongType = await api(port, '/api/logs', { method: 'POST', cookie: sam.cookie, body: { ...snack(day, 'Ghost'), userId: 42 } });
+    assert.equal(wrongType.status, 404);
+    const anonymous = await api(port, '/api/logs', { method: 'POST', body: { ...snack(day, 'Ghost'), userId: sam.id } });
+    assert.equal(anonymous.status, 401);
+    assert.deepEqual(await dayLogNames(port, sam.cookie, day), []);
+  });
+});
+
 test('dashboard goal alerts and dismissals', async () => {
   await withTestServer(async ({ port }) => {
     const setup = await api<{ user: { name: string } }>(port, '/api/setup', {

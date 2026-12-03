@@ -626,6 +626,8 @@ label > select { width: 100%; min-width: 0; }
 .weight-spark i { flex: 1; display: block; min-height: 4px; border-radius: 4px; background: var(--muted); }
 .weight-history-list li { align-items: center; }
 .log-mode-tabs { margin-bottom: 4px; }
+.add-log-for { display: flex; align-items: center; gap: 8px; margin: 0; }
+.add-log-for select { width: auto; }
 .hydration-card { padding: 10px 14px; display: grid; gap: 8px; }
 .hydration-card .card-head { margin-bottom: 4px; align-items: flex-start; }
 .hydration-head-copy { min-width: 0; flex: 1; }

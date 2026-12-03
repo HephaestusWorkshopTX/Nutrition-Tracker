@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { postMealLog } from '../offline/mutations';
-import { mergeFoodsCache, readTargetsCache } from '../offline/db';
+import { mergeFoodsCache, readDashboardCache, readTargetsCache, saveDashboardCache } from '../offline/db';
 import { FoodLibraryPicker, type LibraryShelf } from '../components/FoodLibraryPicker';
 import { useAsyncAction } from '../lib/useAsyncAction';
 import { navigate, nowLocalInput } from '../nav';
@@ -12,7 +12,11 @@ import { EMPTY_NUTRIENTS, type Food, type MealLog, type Nutrients, type Targets 
 const SLOTS: MealLog['slot'][] = ['meal', 'side', 'snack', 'dessert', 'drink'];
 type LogMode = 'library' | 'quick';
 
-export function AddLogPage() {
+type NutrientField = { key: string; label: string; unit: string };
+type Member = { id: string; name: string; nutrientFields?: NutrientField[] };
+const MEMBERS_CACHE_KEY = 'household-members';
+
+export function AddLogPage({ currentUserId }: { currentUserId: string | null }) {
   const [mode, setMode] = useState<LogMode>('library');
   const [slot, setSlot] = useState<MealLog['slot']>('meal');
   const [shelf, setShelf] = useState<LibraryShelf>('foods');
@@ -25,23 +29,46 @@ export function AddLogPage() {
   const [entryTotals, setEntryTotals] = useState(false);
   const [quickNutrients, setQuickNutrients] = useState<Nutrients>(EMPTY_NUTRIENTS);
   const [error, setError] = useState<string | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [ownFields, setOwnFields] = useState<NutrientField[] | null>(null);
+  const [forUserId, setForUserId] = useState<string | null>(currentUserId);
   const { busy: saveBusy, run: runSave } = useAsyncAction();
 
   useEffect(() => {
-    void api<{ targets: Targets }>('/api/targets').then((result) => {
-      setQuickNutrients({
-        ...EMPTY_NUTRIENTS,
-        extras: result.targets.extras.map((extra) => ({ ...extra, amount: 0 })),
-      });
-    }).catch(async () => {
+    const toFields = (targets: Targets) => targets.extras.map(({ key, label, unit }) => ({ key, label, unit }));
+    void api<{ targets: Targets }>('/api/targets').then((result) => setOwnFields(toFields(result.targets))).catch(async () => {
       const cached = await readTargetsCache();
-      if (!cached) return;
-      setQuickNutrients({
-        ...EMPTY_NUTRIENTS,
-        extras: cached.extras.map((extra) => ({ ...extra, amount: 0 })),
-      });
+      if (cached) setOwnFields(toFields(cached));
     });
   }, []);
+
+  useEffect(() => {
+    void api<{ users: Member[] }>('/api/users')
+      .then((result) => {
+        setMembers(result.users);
+        void saveDashboardCache(MEMBERS_CACHE_KEY, result.users);
+      })
+      .catch(async () => {
+        const cached = await readDashboardCache<Member[]>(MEMBERS_CACHE_KEY);
+        setMembers(cached?.payload ?? []);
+      });
+  }, []);
+
+  const options = currentUserId && !members.some((member) => member.id === currentUserId)
+    ? [{ id: currentUserId, name: '' }, ...members]
+    : members;
+  const memberFields = members.find((member) => member.id === forUserId)?.nutrientFields;
+  const fields = (forUserId === currentUserId ? ownFields : null) ?? memberFields ?? ownFields;
+  useEffect(() => {
+    if (!fields) return;
+    setQuickNutrients((current) => ({
+      ...current,
+      extras: fields.map((field) => ({
+        ...field,
+        amount: current.extras.find((extra) => extra.key === field.key)?.amount ?? 0,
+      })),
+    }));
+  }, [fields]);
 
   useEffect(() => {
     if (food) void mergeFoodsCache([food]);
@@ -55,12 +82,17 @@ export function AddLogPage() {
     setDrinkMlEdited(true);
   }
 
+  const otherMember = forUserId && forUserId !== currentUserId ? members.find((member) => member.id === forUserId) ?? null : null;
+  const target = otherMember ? { userId: otherMember.id } : {};
+  const saveLabel = otherMember ? `Add to ${otherMember.name}'s day` : 'Add to today';
+
   const createHref = shelf === 'foods' ? '/foods/new' : '/recipes/new';
   const createLabel = shelf === 'foods' ? 'New food from label' : 'New recipe';
 
   async function saveLibrary(): Promise<void> {
     if (!food) return;
     await postMealLog({
+      ...target,
       foodId: food.id,
       slot,
       servings: Number(servings),
@@ -72,6 +104,7 @@ export function AddLogPage() {
 
   async function saveQuick(): Promise<void> {
     await postMealLog({
+      ...target,
       adHoc: true,
       name: quickName.trim(),
       slot,
@@ -111,6 +144,16 @@ export function AddLogPage() {
           </button>
         ))}
         </div>
+        {options.length > 1 && (
+          <label className="add-log-for">
+            Log for
+            <select value={forUserId ?? ''} onChange={(event) => setForUserId(event.target.value)}>
+              {options.map((member) => (
+                <option key={member.id} value={member.id}>{member.id === currentUserId ? (member.name ? `${member.name} (me)` : 'Me') : member.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
       </header>
 
       {mode === 'library' && !food && (
@@ -140,7 +183,7 @@ export function AddLogPage() {
           )}
           {error && <p className="notice">{error}</p>}
           <button className="primary form-save" type="submit" disabled={saveBusy} aria-busy={saveBusy}>
-            {saveBusy ? 'Adding…' : 'Add to today'}
+            {saveBusy ? 'Adding…' : saveLabel}
           </button>
         </form>
       )}
@@ -190,7 +233,7 @@ export function AddLogPage() {
           )}
           {error && <p className="notice">{error}</p>}
           <button className="primary form-save" type="submit" disabled={saveBusy} aria-busy={saveBusy}>
-            {saveBusy ? 'Adding…' : 'Add to today'}
+            {saveBusy ? 'Adding…' : saveLabel}
           </button>
         </form>
       )}

@@ -103,7 +103,7 @@ End-to-end: **`POST /api/uploads`** → OCR candidates → slot merge → **`bui
 | Password recovery (email-based) | `server/src/routes/authRoutes.ts` | `setEmail`, `verifyEmail`, `removeEmail`, `resetRequestByEmail`, `resetValidateByEmail` |
 | Dashboard, family board | `server/src/routes/boardRoutes.ts` | dashboard, family |
 | Foods, uploads, compose, search | `server/src/routes/foodRoutes.ts` | `receiveUpload`, `importFromUrl` |
-| Meal + hydration logs | `server/src/routes/logRoutes.ts` | ad-hoc logs |
+| Meal + hydration logs | `server/src/routes/logRoutes.ts` | ad-hoc logs, `logTargetUserId` (log for another member) |
 | Weight prefs + entries | `server/src/routes/weightRoutes.ts`, `weightStatus.ts` | — |
 | Meal plan (OpenCookbook) | `server/src/routes/mealPlanRoutes.ts` | — |
 | Goal alert dismiss | `server/src/routes/alertRoutes.ts` | — |
