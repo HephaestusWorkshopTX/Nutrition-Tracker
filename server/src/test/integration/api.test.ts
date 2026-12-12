@@ -16,6 +16,10 @@ test('health, setup, dashboard, family privacy, and trends', async () => {
     assert.equal(health.body.setupRequired, true);
     assert.equal(typeof health.body.build.commit, 'string');
 
+    const healthTrailingSlash = await api<{ ok: boolean; setupRequired: boolean }>(port, '/api/health/');
+    assert.equal(healthTrailingSlash.status, 200);
+    assert.equal(healthTrailingSlash.body.ok, true);
+
     const setup = await api<{ user: { name: string } }>(port, '/api/setup', {
       method: 'POST',
       body: { name: 'Morgan', password: 'password1', householdName: 'Home' },

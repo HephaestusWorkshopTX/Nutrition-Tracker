@@ -40,9 +40,10 @@ export function route(method: string, path: string, handler: Handler): Route {
 }
 
 export function matchRoute(routes: Route[], method: string, pathname: string): { route: Route; params: Record<string, string> } | null {
+  const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
   for (const route of routes) {
     if (route.method !== method) continue;
-    const match = route.pattern.exec(pathname);
+    const match = route.pattern.exec(normalized);
     if (!match) continue;
     const params = Object.fromEntries(route.keys.map((key, index) => [key, decodeURIComponent(match[index + 1] ?? '')]));
     return { route, params };

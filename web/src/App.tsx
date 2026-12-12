@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api } from './api/client';
+import { api, rememberEstablishedHousehold } from './api/client';
 import { AppShell } from './components/AppShell';
+import { HelixMark } from './components/HelixMark';
 import { navigate, replaceNavigate, usePath } from './nav';
 import { AddLogPage } from './pages/AddLogPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -24,30 +25,69 @@ export function App() {
   const editId = search.get('id');
   const mealKitEcoId = search.get('ecosystem');
   const [session, setSession] = useState<Session | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   useEffect(() => {
     void api<Session>('/api/session')
       .then(async (value) => {
+        setLoadError(null);
         if (!value.setupRequired) {
+          rememberEstablishedHousehold(value.household?.name ?? null);
           const { saveSessionCache } = await import('./offline/db');
           await saveSessionCache({ ...value, cachedAt: new Date().toISOString() });
         }
         setSession(value);
       })
-      .catch(async () => {
-        if (navigator.onLine) {
-          setSession(null);
-          return;
+      .catch(async (caught: unknown) => {
+        if (!navigator.onLine) {
+          const { readSessionCache } = await import('./offline/db');
+          const cached = await readSessionCache();
+          if (cached && !cached.setupRequired) {
+            setLoadError(null);
+            setSession(cached);
+            return;
+          }
         }
-        const { readSessionCache } = await import('./offline/db');
-        const cached = await readSessionCache();
-        setSession(cached && !cached.setupRequired ? cached : null);
+        setSession(null);
+        setLoadError(caught instanceof Error ? caught.message : 'Could not reach the server');
       });
-  }, [path]);
+  }, [path, retryKey]);
   useEffect(() => {
     if (!session || session.setupRequired || path !== '/setup') return;
     replaceNavigate(session.mode === 'none' ? '/login' : '/');
   }, [session, path]);
-  if (!session) return <p className="app">Loading…</p>;
+  if (!session) {
+    if (loadError) {
+      return (
+        <main className="app auth-screen">
+          <div className="brand"><HelixMark size={56} /></div>
+          <section className="card">
+            <h2>Can't reach Nutrition Tracker</h2>
+            <p className="notice" role="alert">{loadError}</p>
+            <p className="muted">
+              If the server PC just restarted, wait 15–30 seconds and retry. Otherwise, check that{' '}
+              <code>nutrition-tracker</code> is running in Docker Desktop (or click Restart) and inspect{' '}
+              <code>data/last-startup-failure.txt</code> on the server if it won't stay up.
+            </p>
+            <button
+              className="primary"
+              type="button"
+              onClick={() => {
+                setLoadError(null);
+                setRetryKey((count) => count + 1);
+              }}
+            >
+              Retry
+            </button>
+            <p className="muted">
+              <a href="/api/health" target="_blank" rel="noreferrer">Check /api/health</a>
+            </p>
+          </section>
+        </main>
+      );
+    }
+    return <p className="app">Loading…</p>;
+  }
   if (session.setupRequired) return <SetupPage onReady={setSession} />;
   if (session.mode === 'none') {
     if (path === '/reset-password') return <ResetPasswordPage search={query} />;
