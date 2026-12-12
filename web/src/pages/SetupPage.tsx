@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAsyncAction } from '../lib/useAsyncAction';
 import { api } from '../api/client';
 import { HelixMark } from '../components/HelixMark';
-import { navigate } from '../nav';
+import { replaceNavigate } from '../nav';
 import type { Session, User } from '../types';
 
 type SetupPageProps = { onReady: (session: Session) => void };
@@ -30,7 +30,7 @@ export function SetupPage({ onReady }: SetupPageProps) {
           multiLabelImportDefault: null,
         },
       });
-      navigate('/');
+      replaceNavigate('/');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Setup failed');
     }

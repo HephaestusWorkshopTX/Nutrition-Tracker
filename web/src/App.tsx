@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api/client';
 import { AppShell } from './components/AppShell';
-import { navigate, usePath } from './nav';
+import { navigate, replaceNavigate, usePath } from './nav';
 import { AddLogPage } from './pages/AddLogPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FamilyPage } from './pages/FamilyPage';
@@ -27,8 +27,10 @@ export function App() {
   useEffect(() => {
     void api<Session>('/api/session')
       .then(async (value) => {
-        const { saveSessionCache } = await import('./offline/db');
-        await saveSessionCache({ ...value, cachedAt: new Date().toISOString() });
+        if (!value.setupRequired) {
+          const { saveSessionCache } = await import('./offline/db');
+          await saveSessionCache({ ...value, cachedAt: new Date().toISOString() });
+        }
         setSession(value);
       })
       .catch(async () => {
@@ -38,14 +40,16 @@ export function App() {
         }
         const { readSessionCache } = await import('./offline/db');
         const cached = await readSessionCache();
-        setSession(cached);
+        setSession(cached && !cached.setupRequired ? cached : null);
       });
   }, [path]);
+  useEffect(() => {
+    if (!session || session.setupRequired || path !== '/setup') return;
+    replaceNavigate(session.mode === 'none' ? '/login' : '/');
+  }, [session, path]);
   if (!session) return <p className="app">Loading…</p>;
-  if (session.setupRequired && path !== '/setup') return <SetupPage onReady={setSession} />;
+  if (session.setupRequired) return <SetupPage onReady={setSession} />;
   if (session.mode === 'none') {
-    if (path === '/login') return <LoginPage onReady={setSession} search={query} />;
-    if (path === '/setup') return <SetupPage onReady={setSession} />;
     if (path === '/reset-password') return <ResetPasswordPage search={query} />;
     return <LoginPage onReady={setSession} search={query} />;
   }
@@ -67,7 +71,7 @@ export function App() {
       {path === '/weight' && <WeightPage />}
       {(path === '/foods/new' || path === '/foods/edit') && <FoodPage editId={path === '/foods/edit' ? editId : null} />}
       {(path === '/recipes/new' || path === '/recipes/edit') && <FoodPage custom editId={path === '/recipes/edit' ? editId : null} />}
-      {path === '/' && <DashboardPage />}
+      {(path === '/' || path === '/setup') && <DashboardPage />}
       {path === '/login' && <LoginPage onReady={setSession} search={query} />}
       {path === '/reset-password' && session.user && (
         <p className="app">You're already signed in. <a href="/">Go home →</a></p>
