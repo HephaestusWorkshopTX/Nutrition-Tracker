@@ -12,7 +12,9 @@ export function LoginPage({ onReady, search }: LoginPageProps) {
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
   const [email, setEmail] = useState('');
-  const resetPending = new URLSearchParams(search ?? '').get('reset') === '1';
+  const params = new URLSearchParams(search ?? '');
+  const resetPending = params.get('reset') === '1';
+  const householdExists = params.get('exists') === '1';
   const { busy, run } = useAsyncAction();
   async function submit(form: FormData): Promise<void> {
     try {
@@ -59,6 +61,9 @@ export function LoginPage({ onReady, search }: LoginPageProps) {
         {error && <p className="notice" role="alert">{error}</p>}
         {resetPending && (
           <p className="notice">Your password was reset. Sign in with your new password.</p>
+        )}
+        {householdExists && (
+          <p className="notice">This server already has a household. Sign in below.</p>
         )}
         <button className="primary" type="submit" disabled={busy} aria-busy={busy}>
           {busy ? 'Signing in…' : 'Sign in'}

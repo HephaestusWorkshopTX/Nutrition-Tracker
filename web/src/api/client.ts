@@ -1,6 +1,39 @@
 const KIOSK_KEY = 'nutrition_kiosk_token';
+const HOUSEHOLD_SEEN_KEY = 'nutrition_household_seen';
 
-export class ApiError extends Error {}
+export type SeenHouseholdHint = {
+  householdName: string | null;
+  seenAt: string;
+};
+
+export function rememberEstablishedHousehold(householdName: string | null): void {
+  try {
+    const payload: SeenHouseholdHint = { householdName, seenAt: new Date().toISOString() };
+    localStorage.setItem(HOUSEHOLD_SEEN_KEY, JSON.stringify(payload));
+  } catch {
+    // Storage unavailable (private mode, quota, etc.)
+  }
+}
+
+export function readPreviouslySeenHousehold(): SeenHouseholdHint | null {
+  try {
+    const raw = localStorage.getItem(HOUSEHOLD_SEEN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SeenHouseholdHint>;
+    if (typeof parsed.seenAt !== 'string') return null;
+    return { householdName: typeof parsed.householdName === 'string' ? parsed.householdName : null, seenAt: parsed.seenAt };
+  } catch {
+    return null;
+  }
+}
+
+export class ApiError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export function captureKioskToken(): void {
   const url = new URL(window.location.href);
@@ -24,6 +57,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
   const response = await fetch(path, { ...init, headers, credentials: 'same-origin' });
   const body = await response.json().catch(() => ({})) as { error?: string };
-  if (!response.ok) throw new ApiError(body.error ?? 'Request failed');
+  if (!response.ok) {
+    const fallback = response.status >= 500
+      ? `Server error (HTTP ${response.status})`
+      : `Request failed (HTTP ${response.status})`;
+    throw new ApiError(body.error ?? fallback, response.status);
+  }
   return body as T;
 }

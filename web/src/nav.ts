@@ -7,6 +7,11 @@ export function navigate(to: string): void {
   window.dispatchEvent(new Event(EVENT));
 }
 
+export function replaceNavigate(to: string): void {
+  window.history.replaceState({}, '', to);
+  window.dispatchEvent(new Event(EVENT));
+}
+
 export function usePath(): string {
   const [path, setPath] = useState(window.location.pathname + window.location.search);
   useEffect(() => {
