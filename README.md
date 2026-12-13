@@ -400,3 +400,7 @@ GitHub: `https://github.com/raffenit/Nutrition-Tracker`
 | `deploy-from-windows.bat` | Windows → WSL wrapper for `deploy.sh` |
 | `standalone-deploy.sh` / `external-deploy.sh` | Used by `deploy.sh`; rarely run by hand |
 | `data/` | Database and uploads (runtime; not in git). Backups: [docs/playbooks/data-backup-recovery.md](./docs/playbooks/data-backup-recovery.md), `scripts/backup-data.sh` |
+
+---
+
+Licensed under the [MIT License](LICENSE). © 2026 Hephaestus Workshop.
