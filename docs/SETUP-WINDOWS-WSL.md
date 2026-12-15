@@ -104,7 +104,7 @@ Optional CLI in WSL: [Tailscale on Linux](https://tailscale.com/download/linux).
 
 ```bash
 cd ~
-git clone https://github.com/raffenit/Nutrition-Tracker.git
+git clone https://github.com/HephaestusWorkshopTX/Nutrition-Tracker.git
 cd Nutrition-Tracker
 ```
 
@@ -235,7 +235,7 @@ See **[WINDOWS-TROUBLESHOOTING.md](./WINDOWS-TROUBLESHOOTING.md)** for CRLF, `.e
 | Task | Command |
 | --- | --- |
 | WSL | `wsl --install -d Ubuntu` |
-| Clone | `git clone https://github.com/raffenit/Nutrition-Tracker.git` |
+| Clone | `git clone https://github.com/HephaestusWorkshopTX/Nutrition-Tracker.git` |
 | Deploy (no Node) | `./deploy.sh --skip-test --skip-git` or `deploy-from-windows.bat --skip-test --skip-git` |
 | Deploy (with Node) | `./deploy.sh --skip-git` or `deploy-from-windows.bat --skip-git` |
 | Tailscale IP | Windows tray icon |
