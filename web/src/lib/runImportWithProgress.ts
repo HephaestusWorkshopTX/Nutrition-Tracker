@@ -23,6 +23,7 @@ function snapshotToProgress(snapshot: ImportJobSnapshot): ImportProgressState {
     })),
     activity: snapshot.activityLog?.length ? [...snapshot.activityLog] : undefined,
     pipelineStages: snapshot.pipelineStages?.length ? [...snapshot.pipelineStages] : undefined,
+    error: snapshot.error,
   };
 }
 

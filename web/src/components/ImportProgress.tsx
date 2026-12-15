@@ -16,6 +16,8 @@ export type ImportProgressState = {
   activity?: string[];
   /** Timed OCR pipeline stages when the server reports them. */
   pipelineStages?: Array<{ id: string; label: string; durationMs: number; detail?: string }>;
+  /** Server job error when the import failed (shown as a visible alert). */
+  error?: string | null;
 };
 
 type ImportProgressProps = {
@@ -25,7 +27,7 @@ type ImportProgressProps = {
 };
 
 export function ImportProgress({ progress, compact = false }: ImportProgressProps) {
-  const { phase, percent, message, detail, elapsedSec } = progress;
+  const { phase, percent, message, detail, elapsedSec, error } = progress;
   const activity = compact ? undefined : progress.activity;
   const pipelineStages = compact ? undefined : progress.pipelineStages;
   const steps = compact ? undefined : progress.steps;
@@ -40,6 +42,11 @@ export function ImportProgress({ progress, compact = false }: ImportProgressProp
         )}
       </div>
       {detail && <p className="muted import-progress-detail">{detail}</p>}
+      {error && (
+        <p className="import-progress-error" role="alert">
+          {error}
+        </p>
+      )}
       {activity && activity.length > 0 && (
         <ul className="import-progress-activity" aria-label="Current pipeline activity">
           {activity.slice(-4).map((line) => (

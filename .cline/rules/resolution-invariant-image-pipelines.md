@@ -1,0 +1,1 @@
+../../.agents/rules/resolution-invariant-image-pipelines.md

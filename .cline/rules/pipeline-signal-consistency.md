@@ -1,0 +1,1 @@
+../../.agents/rules/pipeline-signal-consistency.md
