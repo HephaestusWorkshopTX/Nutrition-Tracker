@@ -76,3 +76,35 @@ When running one-off scripts: exit code + stderr + semantic counts (strips, colu
 ## UI changes
 
 Workspace interaction feedback rules apply. No automated browser suite yet — manual check on phone layout when touching controls.
+
+---
+
+## Planned test-suite upgrades (backlog)
+
+Recommended improvements to revisit later, ordered from highest value / lowest friction to larger migrations:
+
+1. **Frontend unit & component tests (`Vitest` + React Testing Library in `web/`)** — *High value, low effort*
+   - `web/` already uses Vite + React 19 + TypeScript, but currently only runs `tsc --noEmit`.
+   - Install `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/jest-dom`, and `@testing-library/user-event` in `web/`, then wire `npm --prefix web test` into `scripts/run-tests-quick.sh` and `scripts/run-tests.sh`.
+   - Good first targets: offline outbox/client wrapper, food/recipe import review panels, and kiosk/family view guards.
+
+2. **Property-based tests (`fast-check` on `server/`)** — *High value, no runner migration*
+   - `fast-check` runs directly inside the existing `node:test` suite — no framework switch needed.
+   - Best invariant targets:
+     - `familyView.ts` — weight fields never appear in family/kiosk output for any generated household payload.
+     - `groceryList.ts` / `parseIngredientLine.ts` — unit conversion and line aggregation invariants (no NaN/negative quantities, order independence).
+     - `parseLabel.ts` / `parseMultiProductLabelTable.ts` — arbitrary OCR text never crashes and extracted nutrients stay within valid bounds.
+     - Meal-plan generation — slot constraints and protein-tag rules hold across generated libraries.
+
+3. **Retry & fault-injection tests for offline sync** — *Medium effort, high reliability value*
+   - Test "bad day" sequences against SQLite: lost HTTP reply followed by client retry with the same `clientMutationId`, duplicate outbox flushes, and partial failures so retries never double-log meals or lose edits.
+
+4. **Optional: migrate `server/` from `node:test` to `Vitest`** — *Higher effort (110 test files); only if wanted for mutation testing*
+   - `node:test` is minimal and solid, but requires a full `rm -rf dist-test && tsc` pre-compile on every run and lacks a native Stryker mutation-testing runner.
+   - Switching `server/` to `Vitest` removes the pre-compile step, unifies `server/` and `web/` on one runner, and unlocks `@stryker-mutator/vitest-runner` for mutation testing on core domain/OCR parsers. Only worth the migration churn if mutation testing or watch-mode speed becomes a priority.
+
+5. **Optional: `Playwright` E2E smoke tests** — *Medium-high effort*
+   - Covers real browser behaviors unit tests cannot: phone-sized layouts, kiosk session isolation, offline PWA sync, and OCR upload progress UX.
+
+6. **Test-integrity guardrail**
+   - Treat property/invariant tests as specifications: do not weaken existing assertions to make failing code pass. Consider `CODEOWNERS` / human review on `server/src/test/` when running autonomous agents.
