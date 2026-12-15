@@ -15,3 +15,6 @@ docs/local/
 # Generated OCR Performance Reports and Tesseract language data downloaded at runtime
 server/diagnostics/
 server/*.traineddata
+.pii-blocklist
+*.db
+certs/

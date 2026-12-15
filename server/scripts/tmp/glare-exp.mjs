@@ -5,7 +5,7 @@ import { recognizeTesseractBatch } from '../../dist/integrations/tesseractOcr.js
 import { PSM } from 'tesseract.js';
 import os from 'node:os';
 
-const dir = '/home/user/Documents/Projects/Apps/Nutrition-Tracker/local/diagnostics/row-band-ocr-crops';
+const dir = new URL('../../../local/diagnostics/row-band-ocr-crops', import.meta.url);
 const col = process.argv[2] || 'label';
 const rowsArg = process.argv[3] || '';
 const wanted = rowsArg ? new Set(rowsArg.split(',').map(s=>s.padStart(2,'0'))) : null;

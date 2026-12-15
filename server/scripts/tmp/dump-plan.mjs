@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { runVarietyPackGridPipeline } from '../../dist/integrations/varietyPackGridPipeline.js';
-const bytes = readFileSync('/home/user/Documents/Projects/Apps/Nutrition-Tracker/local/test-images/costco-candy.jpg');
+const bytes = readFileSync(new URL('../../../local/test-images/costco-candy.jpg', import.meta.url));
 const p = await runVarietyPackGridPipeline(bytes, { maxColumns: 14 });
 const plan = p.plan;
 const out = {

@@ -1,16 +1,21 @@
 # Nutrition Tracker
 
-A household nutrition app for phones, tablets, and a Home Assistant panel. One server, separate people, a shared food library, and a family dashboard (weight stays private).
+A household nutrition app for phones, tablets, and a Home Assistant panel.
+One server, separate people, a shared food library, and a family dashboard
+(weight stays private).
 
 The mark is a simplified protein alpha helix.
 
-**Docs:** [docs/README.md](./docs/README.md) · [Architecture](./docs/ARCHITECTURE.md) · [Code map](./docs/CODE-MAP.md)
+**Docs:** [docs/README.md](./docs/README.md) ·
+[Architecture](./docs/ARCHITECTURE.md) ·
+[Code map](./docs/CODE-MAP.md)
 
 ---
 
 ## Setup guide (in order)
 
-Work through these steps once on the machine that will run the server. Do not skip ahead—later steps assume earlier ones are done.
+Work through these steps once on the machine that will run the server. Do
+not skip ahead—later steps assume earlier ones are done.
 
 ### Step 1 — Choose how Caddy runs
 
@@ -21,24 +26,29 @@ Pick one mode and use it in **Step 4** (`CADDY_STYLE` in `.env`).
 | **STANDALONE** (default) | New install, Windows WSL, Raspberry Pi, single repo | **This repo** (bundled `nutrition-caddy`) | `CADDY_STYLE=STANDALONE` |
 | **EXTERNAL** | Homelab with sibling `infrastructure/` | **Shared** Caddy on `media-network` | `CADDY_STYLE=EXTERNAL` |
 
-Always run **`./deploy.sh`** after Step 4 — it reads `CADDY_STYLE` from `.env` (defaults to STANDALONE if unset). On **Windows**, use **WSL Ubuntu** for shell work, or run **`deploy-from-windows.bat`** from the repo folder (wraps `./deploy.sh` in WSL). Do not run `deploy.sh` in PowerShell.
+Always run **`./deploy.sh`** after Step 4 — it reads `CADDY_STYLE` from
+`.env` (defaults to STANDALONE if unset). On **Windows**, use **WSL Ubuntu**
+for shell work, or run **`deploy-from-windows.bat`** from the repo folder
+(wraps `./deploy.sh` in WSL). Do not run `deploy.sh` in PowerShell.
 
 ---
 
 ### Step 2 — Install dependencies on the server machine
 
-**Windows PC (recommended path for non-developers)**
+#### Windows PC (recommended path for non-developers)
 
-Follow **[docs/SETUP-WINDOWS-WSL.md](./docs/SETUP-WINDOWS-WSL.md)** steps **1–4** in order:
+Follow **[docs/SETUP-WINDOWS-WSL.md](./docs/SETUP-WINDOWS-WSL.md)** steps
+**1–4** in order:
 
 1. WSL2 + Ubuntu  
 2. Docker Desktop (WSL integration on)  
 3. Tailscale for Windows  
 4. Clone the repo (GitHub Desktop and/or `git` in Ubuntu)
 
-That document also covers **VS Code** or **vim** for editing config files, and **optional Node.js** for deploy tests (section **B2**).
+That document also covers **VS Code** or **vim** for editing config files,
+and **optional Node.js** for deploy tests (section **B2**).
 
-**Linux or macOS (GUI or CLI)**
+#### Linux or macOS (GUI or CLI)
 
 | Need | GUI | CLI |
 | --- | --- | --- |
@@ -56,7 +66,13 @@ docker compose version
 
 #### Host Node.js (for `./deploy.sh` tests)
 
-The app runs in **Docker**; you do **not** need Node to *use* Nutrition Tracker. You **do** need **Node.js 22+** (server package declares **≥ 22.13**) and **npm** on the **host** (WSL Ubuntu, Linux, or macOS) if you want the default deploy script to run **`npm test`** before `docker compose up`. Tests are **not** run inside the container during deploy. Server test layout: [server/src/test/README.md](./server/src/test/README.md).
+The app runs in **Docker**; you do **not** need Node to *use* Nutrition
+Tracker. You **do** need **Node.js 22+** (server package declares
+**≥ 22.13**) and **npm** on the **host** (WSL Ubuntu, Linux, or macOS) if
+you want the default deploy script to run **`npm test`** before
+`docker compose up`. Tests are **not** run inside the container during
+deploy. Server test layout:
+[server/src/test/README.md](./server/src/test/README.md).
 
 Check:
 
@@ -65,7 +81,7 @@ node -v   # expect v22.13+ (22.x)
 npm -v
 ```
 
-**Ubuntu / WSL (recommended — NodeSource 22.x)**
+##### Ubuntu / WSL (recommended — NodeSource 22.x)
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
@@ -74,7 +90,7 @@ node -v
 npm -v
 ```
 
-**macOS (Homebrew)**
+##### macOS (Homebrew)
 
 ```bash
 brew install node@22
@@ -82,7 +98,7 @@ brew link node@22 --force --overwrite   # if `node` is not on PATH yet
 node -v
 ```
 
-**Any OS (nvm)**
+##### Any OS (nvm)
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
@@ -92,24 +108,27 @@ nvm use 22
 node -v
 ```
 
-If you **skip Node**, pass **`--skip-test`** on every deploy (there is no `--no-test` flag):
+If you **skip Node**, pass **`--skip-test`** on every deploy (there is no
+`--no-test` flag):
 
 ```bash
 ./deploy.sh --skip-test --skip-git
 ```
 
-Docker-only manual start (no deploy script, no tests): see Step **5** manual `docker compose` blocks.
+Docker-only manual start (no deploy script, no tests): see Step **5**
+manual `docker compose` blocks.
 
 ---
 
 ### Step 3 — Clone this repository
 
-**GitHub Desktop:** clone to a folder you can open in WSL (or clone inside WSL home for best Docker performance).
+**GitHub Desktop:** clone to a folder you can open in WSL (or clone inside
+WSL home for best Docker performance).
 
 **Terminal:**
 
 ```bash
-git clone https://github.com/raffenit/Nutrition-Tracker.git
+git clone https://github.com/HephaestusWorkshopTX/Nutrition-Tracker.git
 cd Nutrition-Tracker
 ```
 
@@ -130,13 +149,18 @@ Edit `.env` (VS Code, vim, or nano). Minimum for a first run:
 | **`TAILSCALE_SERVER_URL`** | `http://100.x.x.x` then `https://pc-name.your-tailnet.ts.net` | **Tailscale server URL** — tailnet-only (not public internet). Host only; no `:3010`. Start with HTTP IP; switch to HTTPS after **Step 8**. |
 | `NUTRITION_PORT` | `3010` | Port Caddy publishes for **HTTP** via Tailscale IP (phones skip this when using HTTPS URL) |
 
-The legacy name `PUBLIC_URL` still works if you already use it; prefer **`TAILSCALE_SERVER_URL`** for new installs.
+The legacy name `PUBLIC_URL` still works if you already use it; prefer
+**`TAILSCALE_SERVER_URL`** for new installs.
 
-Optional later: `USDA_API_KEY`, `VAPID_*` (Web Push — needs HTTPS in Step 8). See [.env.example](./.env.example).
+Optional later: `USDA_API_KEY`, `VAPID_*` (Web Push — needs HTTPS in
+Step 8). See [.env.example](./.env.example).
 
-**One file only:** `./deploy.sh` and Docker both read **`.env`**. Do not create `local/deploy.env` — if an old copy exists, deploy removes it automatically.
+**One file only:** `./deploy.sh` and Docker both read **`.env`**. Do not
+create `local/deploy.env` — if an old copy exists, deploy removes it
+automatically.
 
-Optional in **`.env`** (read by `./deploy.sh`, not passed to the app container unless listed in `docker-compose.yml`):
+Optional in **`.env`** (read by `./deploy.sh`, not passed to the app
+container unless listed in `docker-compose.yml`):
 
 - `INFRA_COMPOSE_DIR` — EXTERNAL only, if `infrastructure/` is not `../infrastructure`
 - `DEPLOY_COMMIT_MSG` — default message when deploy commits dirty git state
@@ -145,7 +169,8 @@ Optional in **`.env`** (read by `./deploy.sh`, not passed to the app container u
 
 ### Step 5 — Start the stack
 
-Use **`./deploy.sh`** — it reads **`CADDY_STYLE`** from `.env` (Step 4) and runs the right compose files.
+Use **`./deploy.sh`** — it reads **`CADDY_STYLE`** from `.env` (Step 4)
+and runs the right compose files.
 
 | Your machine | Command |
 | --- | --- |
@@ -174,12 +199,12 @@ docker compose -f docker-compose.yml -f docker-compose.standalone.yml up -d --bu
 1. Ensure **`infrastructure/`** is running and defines Docker network **`media-network`**.
 2. Ensure infrastructure **`Caddyfile`** includes:
 
-```caddy
-:3010 {
-    reverse_proxy nutrition-tracker:3010
-    encode gzip
-}
-```
+   ```caddy
+   :3010 {
+       reverse_proxy nutrition-tracker:3010
+       encode gzip
+   }
+   ```
 
 3. Deploy the app (with **`CADDY_STYLE=EXTERNAL`** in `.env`):
 
@@ -187,7 +212,8 @@ docker compose -f docker-compose.yml -f docker-compose.standalone.yml up -d --bu
 ./deploy.sh --skip-test --skip-git
 ```
 
-After Caddyfile or infrastructure compose changes: `./deploy.sh --infra --skip-git` (add `--skip-test` if you have no Node).
+After Caddyfile or infrastructure compose changes:
+`./deploy.sh --infra --skip-git` (add `--skip-test` if you have no Node).
 
 ---
 
@@ -208,7 +234,9 @@ From a **phone** on the **same Tailscale tailnet** (not public internet), open:
 | Personal app | `http://YOUR_TAILSCALE_IP:3010` |
 | Family board | `http://YOUR_TAILSCALE_IP:3010/family` |
 
-These should match `TAILSCALE_SERVER_URL` + `NUTRITION_PORT` in `.env`. After HTTPS (Step 8), use `https://YOUR-MACHINE.your-tailnet.ts.net` instead (no port).
+These should match `TAILSCALE_SERVER_URL` + `NUTRITION_PORT` in `.env`.
+After HTTPS (Step 8), use
+`https://YOUR-MACHINE.your-tailnet.ts.net` instead (no port).
 
 Add to the phone home screen: Safari/Chrome → Share → **Add to Home Screen**.
 
@@ -226,16 +254,22 @@ docker compose -f docker-compose.yml logs -f
 
 ### Step 7 — First visit in the app
 
-1. Open the personal URL → complete **Setup** (household name, admin user, password).  
+1. Open the personal URL → complete **Setup** (household name, admin
+   user, password).  
 2. **Settings** → set daily targets (calories, protein, etc.).  
 3. **Library** → add foods; on **Today**, use **+** to log meals.  
-4. (Optional) **Settings** → create a **family / kiosk link** (requires **`TAILSCALE_SERVER_URL`** in `.env`) for a wall tablet or Home Assistant iframe.
+4. (Optional) **Settings** → create a **family / kiosk link** (requires
+   **`TAILSCALE_SERVER_URL`** in `.env`) for a wall tablet or Home
+   Assistant iframe.
 
 ---
 
 ### Step 8 — HTTPS on your tailnet (recommended)
 
-Nutrition Tracker is meant for your **Tailscale tailnet**, not the open internet. You can start with **HTTP + Tailscale IP** (Step 6). **HTTPS** gives nicer URLs (no `:3010`), trusted certificates on phones, and is **required for Web Push** goal alerts.
+Nutrition Tracker is meant for your **Tailscale tailnet**, not the open
+internet. You can start with **HTTP + Tailscale IP** (Step 6). **HTTPS**
+gives nicer URLs (no `:3010`), trusted certificates on phones, and is
+**required for Web Push** goal alerts.
 
 Do this **after** Step 6 works over HTTP.
 
@@ -248,21 +282,38 @@ Do this **after** Step 6 works over HTTP.
 
 #### Setup (once per server)
 
-1. **Enable tailnet HTTPS** — [Tailscale admin → DNS](https://login.tailscale.com/admin/dns): turn on **MagicDNS** and **HTTPS certificates** (Let’s Encrypt for `*.ts.net` names on your tailnet only).
-2. **Find your machine name** — Tailscale app or `tailscale status` on the server. You will use `https://<machine>.<tailnet>.ts.net` (exact suffix is shown in the admin UI).
-3. **Proxy HTTPS to the app** — on the server (WSL or Linux), with the stack already running on port 3010:
+1. **Enable tailnet HTTPS** —
+   [Tailscale admin → DNS](https://login.tailscale.com/admin/dns): turn on
+   **MagicDNS** and **HTTPS certificates** (Let’s Encrypt for `*.ts.net`
+   names on your tailnet only).
+2. **Find your machine name** — Tailscale app or `tailscale status` on the
+   server. You will use `https://<machine>.<tailnet>.ts.net` (exact suffix
+   is shown in the admin UI).
+3. **Proxy HTTPS to the app** — on the server (WSL or Linux), with the
+   stack already running on port 3010:
+
    ```bash
    sudo tailscale serve --bg http://127.0.0.1:3010
    ```
+
    Tailscale terminates HTTPS on **443** and forwards to local Caddy/app on **3010**.
 4. **Update `.env`** — set the HTTPS URL (no port):
+
    ```env
    TAILSCALE_SERVER_URL=https://YOUR-MACHINE.your-tailnet.ts.net
    ```
-   Keep `NUTRITION_PORT=3010` for local health checks and Caddy; phones use the HTTPS URL without a port.
-5. **Redeploy** — `./deploy.sh --skip-git` (add `--skip-test` if you have no Node).
-6. **Phone** — open the `https://…ts.net` URL with Tailscale connected; update home-screen bookmark; in **Settings**, enable push if you configured `VAPID_*`.
-7. **Verify after deploy** — `./deploy.sh` runs an HTTPS smoke check **after** the stack is up when `TAILSCALE_SERVER_URL` is HTTPS / `*.ts.net`. Use `SKIP_HTTPS_SMOKE=1` in `.env` to skip. (`npm test` does not hit HTTPS.)
+
+   Keep `NUTRITION_PORT=3010` for local health checks and Caddy; phones use
+   the HTTPS URL without a port.
+5. **Redeploy** — `./deploy.sh --skip-git` (add `--skip-test` if you have
+   no Node).
+6. **Phone** — open the `https://…ts.net` URL with Tailscale connected;
+   update home-screen bookmark; in **Settings**, enable push if you
+   configured `VAPID_*`.
+7. **Verify after deploy** — `./deploy.sh` runs an HTTPS smoke check
+   **after** the stack is up when `TAILSCALE_SERVER_URL` is HTTPS /
+   `*.ts.net`. Use `SKIP_HTTPS_SMOKE=1` in `.env` to skip. (`npm test` does
+   not hit HTTPS.)
 
 To stop HTTPS proxying later: `sudo tailscale serve reset`.
 
@@ -287,12 +338,19 @@ git pull
 | --- | --- |
 | **`./deploy.sh`** | **Always** — reads `CADDY_STYLE` from `.env` (Step 4) |
 
-Common flags: `--help`, `--skip-test`, `--skip-git`, `-m "commit message"`, `--pull`, `--down`  
+Common flags: `--help`, `--skip-test`, `--skip-git`,
+`-m "commit message"`, `--pull`, `--down`  
 **EXTERNAL only:** `--infra` restarts sibling infrastructure Caddy.
 
-Default pipeline (when not skipping): **`npm test` on the host** (requires Node 22+; see Step 2) → optional git commit/push → Docker build/up → health check on port **3010**. Use **`--skip-test`** when Node is not installed.
+Default pipeline (when not skipping): **`npm test` on the host** (requires
+Node 22+; see Step 2) → optional git commit/push → Docker build/up →
+health check on port **3010**. Use **`--skip-test`** when Node is not
+installed.
 
-`standalone-deploy.sh` and `external-deploy.sh` are internal helpers invoked by `./deploy.sh`. Run them directly only to force STANDALONE/EXTERNAL when `.env` is wrong or missing and you cannot edit it yet (unusual).
+`standalone-deploy.sh` and `external-deploy.sh` are internal helpers
+invoked by `./deploy.sh`. Run them directly only to force
+STANDALONE/EXTERNAL when `.env` is wrong or missing and you cannot edit it
+yet (unusual).
 
 ---
 
@@ -308,7 +366,10 @@ Default pipeline (when not skipping): **`npm test` on the host** (requires Node 
 
 ## Household data, backups, and recovery
 
-All household data (accounts, food library, logs, uploads) lives in **`data/`** on the machine that runs Docker. It is **not in git**. The container only sees that folder through a bind mount (`./data` → `/data` in the container).
+All household data (accounts, food library, logs, uploads) lives in
+**`data/`** on the machine that runs Docker. It is **not in git**. The
+container only sees that folder through a bind mount (`./data` → `/data`
+in the container).
 
 ### How persistence works
 
@@ -324,12 +385,17 @@ All household data (accounts, food library, logs, uploads) lives in **`data/`** 
 
 While the app is running, it automatically backs up the database:
 
-- **First backup** ~5 minutes after start, then every **`DATA_AUTO_BACKUP_HOURS`** (default **24**, set in `.env`).
-- Files go to **`data/backups/nutrition-<timestamp>.sqlite`** (keeps last **`DATA_BACKUP_KEEP_COUNT`**, default 14).
-- Metadata: **`data/.last-backup.json`**; also exposed as **`lastBackup`** on **`GET /api/health`**.
+- **First backup** ~5 minutes after start, then every
+  **`DATA_AUTO_BACKUP_HOURS`** (default **24**, set in `.env`).
+- Files go to **`data/backups/nutrition-<timestamp>.sqlite`** (keeps last
+  **`DATA_BACKUP_KEEP_COUNT`**, default 14).
+- Metadata: **`data/.last-backup.json`**; also exposed as **`lastBackup`**
+  on **`GET /api/health`**.
 - Events append to **`data/nutrition-events.log`**.
 
-Disable in `.env`: `DATA_AUTO_BACKUP_HOURS=0`. Optional: `DATA_BACKUP_DIR` for a different backup folder (must be visible inside the container, e.g. under `/data`).
+Disable in `.env`: `DATA_AUTO_BACKUP_HOURS=0`. Optional:
+`DATA_BACKUP_DIR` for a different backup folder (must be visible inside the
+container, e.g. under `/data`).
 
 **Manual backup on the host** (same folder layout, needs `sqlite3` CLI):
 
@@ -337,7 +403,9 @@ Disable in `.env`: `DATA_AUTO_BACKUP_HOURS=0`. Optional: `DATA_BACKUP_DIR` for a
 ./scripts/backup-data.sh
 ```
 
-Copy `data/backups/` (or your `DATA_BACKUP_DIR`) to another disk or cloud periodically — backups on the same drive as `data/` do not protect against disk failure.
+Copy `data/backups/` (or your `DATA_BACKUP_DIR`) to another disk or cloud
+periodically — backups on the same drive as `data/` do not protect against
+disk failure.
 
 ### If the app refuses to start or deploy fails
 
@@ -348,7 +416,8 @@ Copy `data/backups/` (or your `DATA_BACKUP_DIR`) to another disk or cloud period
 ### Restoring from a backup
 
 1. `docker compose down`
-2. Replace `data/nutrition.sqlite` with a file from `data/backups/` (remove stale `-wal`/`-shm` if the backup is a single checkpointed file).
+2. Replace `data/nutrition.sqlite` with a file from `data/backups/` (remove
+   stale `-wal`/`-shm` if the backup is a single checkpointed file).
 3. `./deploy.sh --skip-git` and confirm `/api/health` shows `setupRequired: false`.
 
 ---
@@ -360,13 +429,15 @@ npm test       # all server *.test.js under dist-test/ + web tsc → local/test-
 npm run build
 ```
 
-Without Docker: run built `server/` on port 3010 and `web/` `npm run dev` (Vite proxies `/api`).
+Without Docker: run built `server/` on port 3010 and `web/` `npm run
+dev` (Vite proxies `/api`).
 
 ---
 
 ## Client feature matrix
 
-Original client requirements vs what ships today — full table in [docs/ARCHITECTURE.md — Goals and client spec](./docs/ARCHITECTURE.md#goals-and-client-spec-baseline). Highlights:
+Original client requirements vs what ships today — full table in
+[Goals and client spec][arch-spec]. Highlights:
 
 | Area | Shipped |
 | --- | --- |
@@ -376,14 +447,18 @@ Original client requirements vs what ships today — full table in [docs/ARCHITE
 | Family | Shared board + kiosk; weight never exposed |
 | Hosting | Docker, Tailscale HTTPS, PWA offline sync, automatic DB backups |
 
+[arch-spec]: ./docs/ARCHITECTURE.md#goals-and-client-spec-baseline
+
 ## More documentation
 
-- [docs/SETUP-WINDOWS-WSL.md](./docs/SETUP-WINDOWS-WSL.md) — expanded Windows/WSL steps (matches Setup **Step 2** here)  
-- [docs/WINDOWS-TROUBLESHOOTING.md](./docs/WINDOWS-TROUBLESHOOTING.md) — CRLF, `.env`, Docker/WSL, batch wrapper  
+- [docs/SETUP-WINDOWS-WSL.md](./docs/SETUP-WINDOWS-WSL.md) — expanded
+  Windows/WSL steps (matches Setup **Step 2** here)  
+- [docs/WINDOWS-TROUBLESHOOTING.md](./docs/WINDOWS-TROUBLESHOOTING.md) —
+  CRLF, `.env`, Docker/WSL, batch wrapper  
 - [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — data model, API, privacy  
 - [docs/ROADMAP.md](./docs/ROADMAP.md) — feature phases  
 
-GitHub: `https://github.com/raffenit/Nutrition-Tracker`
+GitHub: `https://github.com/HephaestusWorkshopTX/Nutrition-Tracker`
 
 ---
 

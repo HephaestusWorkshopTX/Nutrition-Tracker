@@ -1,0 +1,6 @@
+# One regex per line — matching lines are exempt from security scanning.
+# Each entry is intentional, PR-reviewed surface. Keep this list short.
+# CGNAT/LAN-shaped fixtures: the code under test is tailnet/LAN-aware and
+# requires realistically-shaped inputs; these are NOT real host addresses.
+100\.64\.0\.10
+192\.168\.1\.20

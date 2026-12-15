@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { createWorker } from 'tesseract.js';
 
 const colIndex = Number(process.argv[2] ?? 4);
-const bytes = readFileSync('/home/user/Documents/Projects/Apps/Nutrition-Tracker/local/test-images/costco-candy.jpg');
+const bytes = readFileSync(new URL('../../../local/test-images/costco-candy.jpg', import.meta.url));
 const p = await runVarietyPackGridPipeline(bytes, { maxColumns: 14 });
 const plan = p.plan;
 const buffers = await extractSharedLabelGridBuffers(bytes, plan);

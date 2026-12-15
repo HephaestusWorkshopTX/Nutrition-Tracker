@@ -4,7 +4,7 @@ import { recognizeTesseractBatch } from '../../dist/integrations/tesseractOcr.js
 import { PSM } from 'tesseract.js';
 import os from 'node:os';
 
-const dir = '/home/user/Documents/Projects/Apps/Nutrition-Tracker/local/diagnostics/row-band-ocr-crops';
+const dir = new URL('../../../local/diagnostics/row-band-ocr-crops', import.meta.url);
 const col = process.argv[2] || 'label';
 const files = readdirSync(path.join(dir,col)).filter(f=>f.endsWith('.png')).sort()
   .map(f=>path.join(dir,col,f));
