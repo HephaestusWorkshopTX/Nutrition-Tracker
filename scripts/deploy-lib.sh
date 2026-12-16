@@ -166,6 +166,33 @@ EOF
   done
 }
 
+
+# Remove containers squatting on this project's container names without belonging
+# to it. Compose only adopts containers carrying its own project labels — after a
+# directory rename, fresh clone, or manual start, a foreign container with a
+# conflicting name hard-fails `up` with "name already in use".
+deploy_remove_orphaned_containers() {
+  local script_dir="$1"
+  shift
+  local -a files=()
+  while [[ $# -gt 0 && "$1" == *.yml ]]; do
+    files+=(-f "$script_dir/$1")
+    shift
+  done
+  local owned name id
+  owned="$(docker compose "${files[@]}" ps -aq 2>/dev/null || true)"
+  docker compose "${files[@]}" config 2>/dev/null \
+    | awk '$1=="container_name:"{print $2}' \
+    | while read -r name; do
+        [ -z "$name" ] && continue
+        id="$(docker ps -aq --filter "name=^/${name}$" | head -1)"
+        if [ -n "$id" ] && ! printf '%s\n' "$owned" | grep -qF "$id"; then
+          echo "Removing orphaned container occupying '$name' (not part of this compose project)"
+          docker rm -f "$id" >/dev/null
+        fi
+      done
+}
+
 deploy_compose() {
   local script_dir="$1"
   shift

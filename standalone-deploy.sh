@@ -50,6 +50,7 @@ if $PULL; then
 fi
 
 deploy_step "[3/6] Building and starting (app + Caddy)..."
+deploy_remove_orphaned_containers "$SCRIPT_DIR" "${COMPOSE_FILES[@]}"
 deploy_compose "$SCRIPT_DIR" "${COMPOSE_FILES[@]}" up -d --build
 
 deploy_step "[4/6] Service status..."

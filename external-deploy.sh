@@ -58,6 +58,7 @@ if $PULL; then
 fi
 
 deploy_step "[3/6] Building and starting nutrition-tracker..."
+deploy_remove_orphaned_containers "$SCRIPT_DIR" "${COMPOSE_FILES[@]}"
 deploy_compose "$SCRIPT_DIR" "${COMPOSE_FILES[@]}" up -d --build
 
 if $RESTART_INFRA; then
