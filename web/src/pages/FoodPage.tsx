@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { FoodImportPanel, type FoodImportStatus } from '../components/FoodImportPanel';
-import { ImportProgress, type ImportProgressState } from '../components/ImportProgress';
+import type { ImportProgressState } from '../components/ImportProgress';
+import { AddIngredientDialog, type CustomIngredientDraft } from '../components/AddIngredientDialog';
+import { RecipeImportCard } from '../components/RecipeImportCard';
+import { instructionsToSteps, RecipeStepsEditor, stepsToInstructions } from '../components/RecipeStepsEditor';
 import { createImportProgressRunner } from '../lib/runImportWithProgress';
 import { useAsyncAction } from '../lib/useAsyncAction';
 import {
@@ -650,6 +653,18 @@ function fullLineName(line: RecipeEditorLine): string {
   return composeIngredientName({ name: line.name, quantity: line.quantity, unit: line.unit });
 }
 
+/** True when any core macro/fiber/sodium nutrient is non-zero. */
+function hasRecipeNutrients(nutrients: Nutrients): boolean {
+  return (
+    nutrients.calories > 0
+    || nutrients.protein > 0
+    || nutrients.carbs > 0
+    || nutrients.fat > 0
+    || nutrients.fiber > 0
+    || nutrients.sodium > 0
+  );
+}
+
 function RecipeEditor({ editId }: { editId: string | null }) {
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
@@ -657,25 +672,25 @@ function RecipeEditor({ editId }: { editId: string | null }) {
   const [proteinTags, setProteinTags] = useState<ProteinTag[]>([]);
   const [ecosystems, setEcosystems] = useState<MealKitEcosystem[]>([]);
   const [makesServings, setMakesServings] = useState('1');
-  const [instructions, setInstructions] = useState('');
+  const [steps, setSteps] = useState<string[]>([]);
   const [labelNutrients, setLabelNutrients] = useState<Nutrients>(EMPTY_NUTRIENTS);
+  const [showNutrition, setShowNutrition] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [bookletCards, setBookletCards] = useState<RecipeCardImport[]>([]);
   const [bookletIndex, setBookletIndex] = useState(0);
   const [bookletSaved, setBookletSaved] = useState<number[]>([]);
-  const [importMode, setImportMode] = useState(false);
   const [importUrl, setImportUrl] = useState('');
   const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
   const recipeImportRunner = useMemo(() => createImportProgressRunner(setImportProgress), []);
   const { busy: recipeSaveBusy, run: runRecipeSave } = useAsyncAction();
   const [lines, setLines] = useState<RecipeEditorLine[]>([]);
   const [kitMappings, setKitMappings] = useState<Array<KitSheetMapping & { id: string }>>([]);
+  const [addIngredientOpen, setAddIngredientOpen] = useState(false);
   const [shopPickIndex, setShopPickIndex] = useState<number | null>(null);
   const [nutritionPickIndex, setNutritionPickIndex] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(editId));
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const exitToPlan = planReturnHref();
 
   useEffect(() => {
@@ -750,14 +765,14 @@ function RecipeEditor({ editId }: { editId: string | null }) {
     if (!editId) return;
     void api<{ food: Food }>(`/api/foods/${editId}`).then(async (result) => {
       const food = result.food;
-      setImportMode(false);
       setName(food.name);
       setBrand(food.brand ?? '');
       setMealKitEcosystemId(food.mealKitEcosystemId);
       setProteinTags((food.proteinTags ?? []).filter((tag): tag is ProteinTag => (PROTEIN_TAGS as readonly string[]).includes(tag)));
       setMakesServings(String(food.makesServings));
-      setInstructions(food.instructions ?? '');
+      setSteps(instructionsToSteps(food.instructions));
       setLabelNutrients(food.nutrients);
+      if (hasRecipeNutrients(food.nutrients)) setShowNutrition(true);
       const nextLines = await Promise.all(food.ingredients.map(async (line) => {
         let shopLabel = line.shopEquivalentLabel ?? '';
         if (line.shopEquivalentFoodId) {
@@ -812,6 +827,25 @@ function RecipeEditor({ editId }: { editId: string | null }) {
         altMeasurements: [],
       }];
     });
+  }
+
+  function addCustomIngredient(draft: CustomIngredientDraft): void {
+    setLines((prev) => [
+      ...prev,
+      {
+        foodId: null,
+        name: draft.name,
+        quantity: draft.quantity,
+        unit: draft.unit,
+        servings: 1,
+        servingLabel: '1 item',
+        componentRole: null,
+        shopEquivalentFoodId: null,
+        shopEquivalentLabel: '',
+        notes: draft.notes,
+        altMeasurements: draft.altMeasurements,
+      },
+    ]);
   }
 
   function recipeCardLines(card: RecipeCardImport): RecipeEditorLine[] {
@@ -897,16 +931,25 @@ function RecipeEditor({ editId }: { editId: string | null }) {
     );
   }
 
-  function loadRecipeCard(card: RecipeCardImport, status: string | null): void {
-    setImportMode(true);
-    setName(card.name);
+  function loadRecipeCard(card: RecipeCardImport, status: string | null, mergePartial = false): void {
+    if (!mergePartial || card.name.trim()) setName(card.name);
     const importedBrand = card.brand ?? '';
-    setBrand(importedBrand);
-    setMakesServings(String(card.makesServings));
-    setInstructions(card.instructions);
-    setLabelNutrients(card.nutrients);
-    setProteinTags([]);
+    if (!mergePartial || importedBrand) setBrand(importedBrand);
+    if (!mergePartial || card.makesServings > 1) setMakesServings(String(card.makesServings));
+    const parsedSteps = instructionsToSteps(card.instructions);
+    if (!mergePartial || parsedSteps.length > 0) setSteps(parsedSteps);
+    if (!mergePartial || hasRecipeNutrients(card.nutrients)) {
+      setLabelNutrients(card.nutrients);
+      if (hasRecipeNutrients(card.nutrients)) setShowNutrition(true);
+    }
+    if (!mergePartial) setProteinTags([]);
+
     const importedLines = recipeCardLines(card);
+    if (mergePartial && importedLines.length === 0) {
+      setImportStatus(status ?? 'Formatted instructions from pasted text.');
+      return;
+    }
+
     setLines(importedLines);
     void api<{ ecosystems: MealKitEcosystem[] }>('/api/meal-kits').then(({ ecosystems: ecos }) => {
       setEcosystems(ecos);
@@ -915,11 +958,11 @@ function RecipeEditor({ editId }: { editId: string | null }) {
         setMealKitEcosystemId(brandMatch.id);
         void applyEcosystemMappings(brandMatch.id, importedLines).then((mapped) => {
           setLines(mapped);
-          setImportStatus(status ?? 'Recipe card imported — kit sheet applied.');
+          setImportStatus(status ?? 'Recipe imported — kit sheet applied.');
         });
       } else {
-        setMealKitEcosystemId(null);
-        setImportStatus(status ?? 'Recipe card imported — pick a meal-kit ecosystem to apply your reference sheet.');
+        if (!mergePartial) setMealKitEcosystemId(null);
+        setImportStatus(status ?? 'Recipe imported — review ingredients and steps below.');
       }
     });
   }
@@ -995,9 +1038,47 @@ function RecipeEditor({ editId }: { editId: string | null }) {
     }
   }
 
+  async function importRecipeText(text: string): Promise<boolean> {
+    setImportStatus(null);
+    setImportError(null);
+    setError(null);
+    try {
+      const result = await api<ImportResult>('/api/import-recipe-text', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+      setBookletCards([]);
+      setBookletIndex(0);
+      setBookletSaved([]);
+      if (result.recipeCard) {
+        loadRecipeCard(result.recipeCard, result.warning, true);
+        return true;
+      }
+      setImportStatus(result.warning ?? 'No ingredients or instructions found in that text.');
+      return false;
+    } catch (caught) {
+      setImportError(caught instanceof Error ? caught.message : 'Could not parse recipe text');
+      return false;
+    }
+  }
+
   const recipeImportBusy = importProgress !== null;
+  const allLinkedToLibrary = lines.length > 0 && lines.every((line) => Boolean(line.foodId));
 
   function save(): void {
+    if (!name.trim()) {
+      setError('Enter a recipe name.');
+      return;
+    }
+    if (lines.length === 0) {
+      setError('Add at least one ingredient.');
+      return;
+    }
+    if (lines.some((line) => !line.foodId && !line.name.trim())) {
+      setError('Every ingredient needs a name.');
+      return;
+    }
+    setError(null);
     void runRecipeSave(async () => {
     const payload = recipeComposePayload({
       name,
@@ -1006,7 +1087,7 @@ function RecipeEditor({ editId }: { editId: string | null }) {
       proteinTags,
       makesServings: Number(makesServings),
       nutrients: labelNutrients,
-      instructions,
+      instructions: stepsToInstructions(steps),
       lines,
     });
     try {
@@ -1045,77 +1126,24 @@ function RecipeEditor({ editId }: { editId: string | null }) {
         <h1>{editId ? 'Edit recipe' : 'New recipe'}</h1>
       </header>
 
-      <section className="card form-section">
-        <h2 className="form-section-title">Import recipe</h2>
-        <p className="muted">Paste a recipe link, or upload a scanned meal-kit card PDF or photo (e.g. Green Chef). We pull ingredients, steps, and nutrition into this recipe.</p>
-        <div className="import-url-block">
-          <div className="import-url-row">
-            <input
-              value={importUrl}
-              disabled={recipeImportBusy}
-              onChange={(event) => setImportUrl(event.target.value)}
-              placeholder="https://…"
-              inputMode="url"
-              autoComplete="off"
-              aria-label="Recipe URL"
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  void importRecipeLink();
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="primary import-url-btn"
-              disabled={recipeImportBusy || !importUrl.trim()}
-              aria-busy={recipeImportBusy}
-              onClick={() => void importRecipeLink()}
-            >
-              {recipeImportBusy ? '…' : 'Import'}
-            </button>
-          </div>
-        </div>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/pdf,.pdf,image/jpeg,image/png,image/webp"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file) void uploadRecipeCard(file);
-          }}
-        />
-        <button
-          type="button"
-          className="settings-secondary-btn"
-          disabled={recipeImportBusy}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {recipeImportBusy ? 'Importing…' : 'Choose PDF or photo…'}
-        </button>
-        {importProgress && <ImportProgress progress={importProgress} compact />}
-        {importStatus && !importProgress && <p className="muted">{importStatus}</p>}
-        {importError && !importProgress && <p className="notice" role="alert">Import failed: {importError}</p>}
-        {!editId && bookletCards.length > 1 && !importProgress && bookletSaved.length < bookletCards.length && (
-          <button type="button" className="settings-secondary-btn" onClick={() => void importAllBookletCards()}>
-            Import all {bookletCards.length - bookletSaved.length} recipes
-          </button>
-        )}
-        {bookletCards.length > 1 && !importProgress && (
-          <label className="recipe-booklet-picker">
-            Recipe from this booklet ({bookletSaved.length} of {bookletCards.length} saved)
-            <select value={bookletIndex} onChange={(event) => selectBookletCard(Number(event.target.value))}>
-              {bookletCards.map((card, index) => (
-                <option key={`${index}-${card.name}`} value={index}>
-                  {index + 1}. {card.name}{bookletSaved.includes(index) ? ' ✓ saved' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </section>
+      <RecipeImportCard
+        defaultCollapsed={Boolean(editId)}
+        importBusy={recipeImportBusy}
+        importUrl={importUrl}
+        onImportUrlChange={setImportUrl}
+        onImportLink={() => void importRecipeLink()}
+        onImportText={importRecipeText}
+        onUploadFile={(file) => void uploadRecipeCard(file)}
+        importProgress={importProgress}
+        importStatus={importStatus}
+        importError={importError}
+        bookletCards={bookletCards}
+        bookletIndex={bookletIndex}
+        bookletSaved={bookletSaved}
+        showImportAllBooklet={!editId && bookletCards.length > 1 && bookletSaved.length < bookletCards.length}
+        onImportAllBooklet={() => void importAllBookletCards()}
+        onSelectBookletCard={selectBookletCard}
+      />
 
       <section className="card form-section">
         <div className="form-row-2">
@@ -1164,33 +1192,24 @@ function RecipeEditor({ editId }: { editId: string | null }) {
         </fieldset>
       </section>
 
-      <section className="card form-section">
-        <h2 className="form-section-title">Cooking instructions</h2>
-        <label className="recipe-instructions-label">
-          <span className="sr-only">Cooking instructions</span>
-          <textarea
-            className="recipe-instructions"
-            value={instructions}
-            onChange={(event) => setInstructions(event.target.value)}
-            rows={8}
-            placeholder="Steps from the recipe card…"
-          />
-        </label>
-      </section>
-
-      <div className={importMode ? 'food-form-layout food-form-layout-single' : 'food-form-layout'}>
-        {!importMode && (
-        <section className="card form-section food-form-column">
-          <h2 className="form-section-title">Add from food library</h2>
-          <p className="muted">Tap a food to add it as an ingredient. Search or scroll the list.</p>
-          <FoodLibraryPicker shelf="foods" onSelect={addLibraryIngredient} excludeIds={excludeIds} />
-          <button type="button" className="linkish" onClick={() => navigate('/foods/new')}>New food from label</button>
-        </section>
+      <section className="card form-section" aria-labelledby="recipe-ingredients-heading">
+        <div className="recipe-section-head">
+          <h2 id="recipe-ingredients-heading" className="form-section-title">
+            Ingredients {lines.length > 0 ? `(${lines.length})` : ''}
+          </h2>
+          <button
+            type="button"
+            className="primary recipe-add-btn"
+            onClick={() => setAddIngredientOpen(true)}
+          >
+            + Add ingredient
+          </button>
+        </div>
+        {lines.length === 0 && (
+          <p className="muted">
+            No ingredients yet. Tap <strong>+ Add ingredient</strong> to type one from scratch or pick from your food library.
+          </p>
         )}
-
-        <section className="card form-section food-form-column food-form-column-side">
-        <h2 className="form-section-title">Ingredients {lines.length > 0 ? `(${lines.length})` : ''}</h2>
-        {lines.length === 0 && <p className="muted">{importMode ? 'Imported ingredients appear here.' : 'Search above and tap a food to add it.'}</p>}
         <ul className="recipe-ingredients">
           {lines.map((line, index) => {
             const kitSuggestion = kitCanonicalSuggestion(line);
@@ -1449,10 +1468,56 @@ function RecipeEditor({ editId }: { editId: string | null }) {
             );
           })}
         </ul>
-        </section>
-      </div>
+        {lines.length > 0 && (
+          <div>
+            <button type="button" className="linkish" onClick={() => setAddIngredientOpen(true)}>
+              + Add another ingredient
+            </button>
+          </div>
+        )}
+      </section>
 
-      {error && <p className="notice">{error}</p>}
+      <RecipeStepsEditor steps={steps} onChange={setSteps} />
+
+      <section className="card form-section" aria-labelledby="recipe-nutrition-heading">
+        <div className="recipe-section-head">
+          <div className="recipe-section-head-text">
+            <h2 id="recipe-nutrition-heading" className="form-section-title">Nutrition per serving (optional)</h2>
+            <span className="muted recipe-section-sub">
+              {allLinkedToLibrary
+                ? 'Auto-calculated from linked library ingredients on save.'
+                : hasRecipeNutrients(labelNutrients)
+                  ? `${Math.round(labelNutrients.calories)} kcal · P ${Math.round(labelNutrients.protein)}g · C ${Math.round(labelNutrients.carbs)}g · F ${Math.round(labelNutrients.fat)}g`
+                  : 'Enter per-serving macros for custom ingredients, or link library foods above.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="linkish"
+            aria-expanded={showNutrition}
+            onClick={() => setShowNutrition((open) => !open)}
+          >
+            {showNutrition ? 'Hide' : 'Edit'}
+          </button>
+        </div>
+        {showNutrition && (
+          <div className="recipe-nutrition-grid">
+            {CORE_NUTRIENT_FIELDS.map((field) => (
+              <label key={field.key}>
+                {field.label} ({DEFAULT_CORE_NUTRIENT_UNITS[field.key]})
+                <DecimalInput
+                  min="0"
+                  step={field.step}
+                  value={labelNutrients[field.key]}
+                  onValueChange={(value) => setLabelNutrients((prev) => setCoreNutrient(prev, field.key, value))}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {error && <p className="notice" role="alert">{error}</p>}
       <button
         className="primary form-save"
         type="button"
@@ -1462,6 +1527,18 @@ function RecipeEditor({ editId }: { editId: string | null }) {
       >
         {recipeSaveBusy ? 'Saving…' : 'Save recipe'}
       </button>
+
+      <AddIngredientDialog
+        open={addIngredientOpen}
+        excludeIds={excludeIds}
+        onClose={() => setAddIngredientOpen(false)}
+        onAddCustom={addCustomIngredient}
+        onAddLibraryFood={addLibraryIngredient}
+        onNewFoodFromLabel={() => {
+          setAddIngredientOpen(false);
+          navigate('/foods/new');
+        }}
+      />
     </div>
   );
 }

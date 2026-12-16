@@ -122,7 +122,7 @@ export function LibraryPage() {
         ))}
         {!loading && sortedFoods.length === 0 && (
           <li className="library-empty muted">
-            {query ? 'No matches.' : shelf === 'foods' ? 'Add a food to get started.' : 'Create a recipe from library foods.'}
+            {query ? 'No matches.' : shelf === 'foods' ? 'Add a food to get started.' : 'Build a recipe from scratch or import one.'}
           </li>
         )}
       </ul>

@@ -12,7 +12,8 @@
 | Drop zone, camera, URL | `web/src/components/FoodImportPanel.tsx` | `FoodImportPanel`, `acceptImportFile` |
 | Multipart upload + progress events | `web/src/api/uploadWithProgress.ts` | `apiFormUpload` |
 | Field highlight after import | `web/src/importFieldReview.ts` | review map types |
-| Recipe link import (server parse) | `server/src/integrations/recipeJsonLd.ts`, `server/src/domain/parseRecipePage.ts` | `recipeCardFromJsonLd`, `recipeCardFromPageText` |
+| Recipe import card (link, paste text, PDF/photo) | `web/src/components/RecipeImportCard.tsx`, `web/src/pages/FoodPage.tsx` | `RecipeImportCard`, `importRecipeText`, `importRecipeLink` |
+| Recipe link / text import (server parse) | `server/src/integrations/recipeJsonLd.ts`, `server/src/domain/parseRecipePage.ts`, `server/src/domain/parseRecipeText.ts` | `recipeCardFromJsonLd`, `recipeCardFromPageText`, `parsePastedRecipeText` |
 | Styles | `web/src/styles.css` | `.import-progress` |
 
 ## API
@@ -21,6 +22,7 @@
 | --- | --- | --- |
 | POST | `/api/uploads` | `receiveUpload` in `foodRoutes.ts` |
 | POST | `/api/import-url` | `importFromUrl` in `foodRoutes.ts` |
+| POST | `/api/import-recipe-text` | `importRecipeFromText` in `foodRoutes.ts` |
 
 Processing is a **single blocking request** until JSON returns — UI steps are client-side estimates, not server SSE.
 

@@ -15,6 +15,7 @@ import { applySlotMergedNutrients, emptyNutrients, readNutrients, roundNutrients
 import { DEFAULT_CORE_NUTRIENT_UNITS } from '../domain/nutrientUnits.js';
 import { buildNutritionImportWithPanels, type NutritionImportDraft } from '../domain/nutritionImport.js';
 import { recipeCardFromPageText } from '../domain/parseRecipePage.js';
+import { parsePastedRecipeText } from '../domain/parseRecipeText.js';
 import {
   failImportJob,
   finishImportJob,
@@ -68,6 +69,7 @@ export function foodRoutes(): Route[] {
     route('GET', '/api/ingredients/search', searchIngredients),
     route('POST', '/api/uploads', receiveUpload),
     route('POST', '/api/import-url', importFromUrl),
+    route('POST', '/api/import-recipe-text', importRecipeFromText),
     route('GET', '/api/import-jobs/:id', readImportJob),
   ];
 }
@@ -349,6 +351,31 @@ async function importFromUrl(ctx: Ctx): Promise<void> {
     failImportJob(jobId, message);
     throw error;
   }
+}
+
+const MAX_RECIPE_TEXT_CHARS = 100_000;
+
+async function importRecipeFromText(ctx: Ctx): Promise<void> {
+  requireUser(ctx.auth);
+  const body = await readJson(ctx.req);
+  if (!isRecord(body) || typeof body.text !== 'string' || !body.text.trim()) {
+    throw new HttpError(400, 'Paste recipe text first');
+  }
+  if (body.text.length > MAX_RECIPE_TEXT_CHARS) {
+    throw new HttpError(413, 'Recipe text is too long');
+  }
+  const parsed = parsePastedRecipeText(body.text);
+  if (!parsed) {
+    throw new HttpError(400, 'Could not find ingredients or instructions in that text');
+  }
+  sendJson(ctx.res, 200, {
+    uploadId: null,
+    warning: parsed.summary,
+    recipeCard: parsed.draft,
+    recipeCards: [parsed.draft],
+    ingredientCount: parsed.ingredientCount,
+    stepCount: parsed.stepCount,
+  });
 }
 
 function importDraftHasNutrition(built: NutritionImportDraft): boolean {

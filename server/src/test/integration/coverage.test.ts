@@ -348,3 +348,54 @@ test('GET /api/ingredients/search returns library hits without USDA key', async 
     assert.ok(search.body.results.some((hit) => hit.name === 'UniqueTestHoney'));
   });
 });
+
+test('POST /api/import-recipe-text parses pasted text into ingredients and instructions', async () => {
+  await withTestServer(async ({ port }) => {
+    const { cookie } = await setupTestHousehold(port);
+    const emptyRes = await api<{ error?: string }>(port, '/api/import-recipe-text', {
+      method: 'POST',
+      cookie,
+      body: { text: '   ' },
+    });
+    assert.equal(emptyRes.status, 400);
+
+    const parsed = await api<{
+      warning: string | null;
+      ingredientCount: number;
+      stepCount: number;
+      recipeCard: {
+        name: string;
+        makesServings: number;
+        ingredients: Array<{ name: string; servings: number }>;
+        instructions: string;
+      };
+    }>(port, '/api/import-recipe-text', {
+      method: 'POST',
+      cookie,
+      body: {
+        text: [
+          'Simple Oatmeal',
+          'Serves 2',
+          '',
+          'Ingredients:',
+          '- 1 cup rolled oats',
+          '- 2 cups water',
+          '',
+          'Instructions:',
+          '1. Bring water to a boil.',
+          '2. Stir in oats and simmer 5 minutes.',
+        ].join('\n'),
+      },
+    });
+    assert.equal(parsed.status, 200);
+    assert.equal(parsed.body.recipeCard.name, 'Simple Oatmeal');
+    assert.equal(parsed.body.recipeCard.makesServings, 2);
+    assert.equal(parsed.body.ingredientCount, 2);
+    assert.equal(parsed.body.stepCount, 2);
+    assert.equal(parsed.body.recipeCard.ingredients[0]!.name, '1 cup rolled oats');
+    assert.equal(
+      parsed.body.recipeCard.instructions,
+      'Bring water to a boil.\nStir in oats and simmer 5 minutes.',
+    );
+  });
+});
