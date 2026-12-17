@@ -399,3 +399,69 @@ test('POST /api/import-recipe-text parses pasted text into ingredients and instr
     );
   });
 });
+
+test('POST /api/ingredients/import saves generic API hit once and reuses it by sourceRef', async () => {
+  await withTestServer(async ({ port }) => {
+    const { cookie } = await setupTestHousehold(port);
+
+    // remote=1 skips local library hits and reports provider availability.
+    const statusSearch = await api<{
+      results: unknown[];
+      usda: string;
+      openFoodFacts: string;
+      warnings: string[];
+    }>(port, '/api/ingredients/search?q=oats&remote=1', { cookie });
+    assert.equal(statusSearch.status, 200);
+    assert.equal(statusSearch.body.usda, 'missing_key');
+    assert.equal(statusSearch.body.openFoodFacts, 'disabled');
+    assert.deepEqual(statusSearch.body.results, []);
+    assert.deepEqual(statusSearch.body.warnings, []);
+
+    const payload = {
+      name: 'Chicken, broilers or fryers, breast, meat only, raw',
+      brand: null,
+      servingLabel: '100 g',
+      sourceRef: 'fdc:171077',
+      nutrients: { calories: 120, protein: 22.5, fiber: 0, fat: 2.6, carbs: 0, sodium: 45, extras: [] },
+    };
+
+    const first = await api<{ food: { id: string; kind: string; source: string; sourceRef: string | null }; created: boolean }>(
+      port,
+      '/api/ingredients/import',
+      { method: 'POST', cookie, body: payload },
+    );
+    assert.equal(first.status, 201);
+    assert.equal(first.body.created, true);
+    assert.equal(first.body.food.kind, 'ingredient');
+    assert.equal(first.body.food.source, 'api');
+    assert.equal(first.body.food.sourceRef, 'fdc:171077');
+
+    // Second import with the same sourceRef reuses the existing food instead of duplicating.
+    const second = await api<{ food: { id: string }; created: boolean }>(
+      port,
+      '/api/ingredients/import',
+      { method: 'POST', cookie, body: payload },
+    );
+    assert.equal(second.status, 200);
+    assert.equal(second.body.created, false);
+    assert.equal(second.body.food.id, first.body.food.id);
+
+    // Composing a recipe with the imported generic ingredient computes per-serving nutrition.
+    const recipe = await api<{ food: { nutrients: { calories: number; protein: number } } }>(
+      port,
+      '/api/foods/compose',
+      {
+        method: 'POST',
+        cookie,
+        body: {
+          name: 'Grilled Chicken',
+          makesServings: 2,
+          ingredients: [{ foodId: first.body.food.id, servings: 2 }],
+        },
+      },
+    );
+    assert.equal(recipe.status, 201);
+    assert.equal(recipe.body.food.nutrients.calories, 120);
+    assert.equal(recipe.body.food.nutrients.protein, 22.5);
+  });
+});

@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { FoodImportPanel, type FoodImportStatus } from '../components/FoodImportPanel';
 import type { ImportProgressState } from '../components/ImportProgress';
 import { AddIngredientDialog, type CustomIngredientDraft } from '../components/AddIngredientDialog';
+import { OnlineIngredientPicker } from '../components/OnlineIngredientPicker';
 import { RecipeImportCard } from '../components/RecipeImportCard';
 import { instructionsToSteps, RecipeStepsEditor, stepsToInstructions } from '../components/RecipeStepsEditor';
 import { createImportProgressRunner } from '../lib/runImportWithProgress';
@@ -689,6 +690,7 @@ function RecipeEditor({ editId }: { editId: string | null }) {
   const [addIngredientOpen, setAddIngredientOpen] = useState(false);
   const [shopPickIndex, setShopPickIndex] = useState<number | null>(null);
   const [nutritionPickIndex, setNutritionPickIndex] = useState<number | null>(null);
+  const [nutritionPickSource, setNutritionPickSource] = useState<'library' | 'online'>('library');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(editId));
   const exitToPlan = planReturnHref();
@@ -1456,12 +1458,43 @@ function RecipeEditor({ editId }: { editId: string | null }) {
                   </p>
                 )}
                 {nutritionPickIndex === index && (
-                  <FoodLibraryPicker
-                    shelf="foods"
-                    onSelect={(food) => linkLineNutrition(index, food)}
-                    excludeIds={excludeIds}
-                    actionLabel="Link"
-                  />
+                  <div className="recipe-nutrition-link-picker">
+                    <div className="segmented compact" role="tablist" aria-label="Nutrition source">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={nutritionPickSource === 'library'}
+                        className={nutritionPickSource === 'library' ? 'active' : ''}
+                        onClick={() => setNutritionPickSource('library')}
+                      >
+                        Food library
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={nutritionPickSource === 'online'}
+                        className={nutritionPickSource === 'online' ? 'active' : ''}
+                        onClick={() => setNutritionPickSource('online')}
+                      >
+                        USDA / Online
+                      </button>
+                    </div>
+                    {nutritionPickSource === 'library' ? (
+                      <FoodLibraryPicker
+                        shelf="foods"
+                        onSelect={(food) => linkLineNutrition(index, food)}
+                        excludeIds={excludeIds}
+                        actionLabel="Link"
+                      />
+                    ) : (
+                      <OnlineIngredientPicker
+                        autoFocus
+                        actionLabel="Link"
+                        onSelect={(food) => linkLineNutrition(index, food)}
+                        onOpenSettings={() => navigate('/settings')}
+                      />
+                    )}
+                  </div>
                 )}
               </div>
             </li>
@@ -1537,6 +1570,10 @@ function RecipeEditor({ editId }: { editId: string | null }) {
         onNewFoodFromLabel={() => {
           setAddIngredientOpen(false);
           navigate('/foods/new');
+        }}
+        onOpenSettings={() => {
+          setAddIngredientOpen(false);
+          navigate('/settings');
         }}
       />
     </div>

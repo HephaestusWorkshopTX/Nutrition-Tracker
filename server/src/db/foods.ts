@@ -108,6 +108,11 @@ export function getFood(db: AppDatabase, id: string): Food | null {
   return row ? toFood(row, ingredientsFor(db, id)) : null;
 }
 
+export function findFoodBySourceRef(db: AppDatabase, sourceRef: string): Food | null {
+  const row = db.prepare(`${FOOD_COLUMNS} FROM foods WHERE source_ref = ? LIMIT 1`).get(sourceRef) as FoodSql | undefined;
+  return row ? toFood(row, ingredientsFor(db, row.id)) : null;
+}
+
 export type FoodShelf = 'all' | 'foods' | 'recipes';
 
 export function listFoods(db: AppDatabase, query: string, shelf: FoodShelf = 'all'): Food[] {

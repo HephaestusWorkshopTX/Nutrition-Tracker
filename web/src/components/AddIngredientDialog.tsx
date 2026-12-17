@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FoodLibraryPicker } from './FoodLibraryPicker';
+import { OnlineIngredientPicker } from './OnlineIngredientPicker';
 import { ingredientUnitOptions, parseIngredientParts } from '../lib/ingredientLine';
 import type { Food, IngredientMeasure } from '../types';
 
@@ -18,9 +19,10 @@ type AddIngredientDialogProps = {
   onAddCustom: (ingredient: CustomIngredientDraft) => void;
   onAddLibraryFood: (food: Food) => void;
   onNewFoodFromLabel: () => void;
+  onOpenSettings: () => void;
 };
 
-type DialogTab = 'custom' | 'library';
+type DialogTab = 'custom' | 'library' | 'online';
 
 export function AddIngredientDialog({
   open,
@@ -29,6 +31,7 @@ export function AddIngredientDialog({
   onAddCustom,
   onAddLibraryFood,
   onNewFoodFromLabel,
+  onOpenSettings,
 }: AddIngredientDialogProps) {
   const [tab, setTab] = useState<DialogTab>('custom');
   const [quantity, setQuantity] = useState('');
@@ -141,7 +144,7 @@ export function AddIngredientDialog({
             className={tab === 'custom' ? 'active' : ''}
             onClick={() => setTab('custom')}
           >
-            Custom ingredient
+            Custom
           </button>
           <button
             type="button"
@@ -150,7 +153,16 @@ export function AddIngredientDialog({
             className={tab === 'library' ? 'active' : ''}
             onClick={() => setTab('library')}
           >
-            From food library
+            Food library
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'online'}
+            className={tab === 'online' ? 'active' : ''}
+            onClick={() => setTab('online')}
+          >
+            USDA / Online
           </button>
         </div>
 
@@ -217,7 +229,7 @@ export function AddIngredientDialog({
               </button>
             </div>
           </form>
-        ) : (
+        ) : tab === 'library' ? (
           <div className="add-ingredient-library">
             <p className="muted add-ingredient-hint">
               Tap a food from your library to link its nutrition to this recipe.
@@ -228,6 +240,14 @@ export function AddIngredientDialog({
                 New food from label
               </button>
             </div>
+          </div>
+        ) : (
+          <div className="add-ingredient-library">
+            <OnlineIngredientPicker
+              autoFocus
+              onSelect={handleSelectLibrary}
+              onOpenSettings={onOpenSettings}
+            />
           </div>
         )}
       </div>

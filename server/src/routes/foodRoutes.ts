@@ -4,7 +4,7 @@ import { readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import Busboy from 'busboy';
 import { attachUpload, findUpload, insertUpload } from '../db/uploads.js';
-import { deleteFood, getFood, insertFood, listFoods, setFavorite, updateFood, type FoodShelf } from '../db/foods.js';
+import { deleteFood, findFoodBySourceRef, getFood, insertFood, listFoods, setFavorite, updateFood, type FoodShelf } from '../db/foods.js';
 import { perServing, sumIngredientNutrients } from '../domain/compose.js';
 import { mergeRecipeIngredientsWithEcosystem } from '../domain/recipeEcosystem.js';
 import type { RecipePageLayout } from '../domain/recipeCardLayout.js';
@@ -67,6 +67,7 @@ export function foodRoutes(): Route[] {
     }),
     route('POST', '/api/foods/compose', composeFood),
     route('GET', '/api/ingredients/search', searchIngredients),
+    route('POST', '/api/ingredients/import', importIngredientFromSearch),
     route('POST', '/api/uploads', receiveUpload),
     route('POST', '/api/import-url', importFromUrl),
     route('POST', '/api/import-recipe-text', importRecipeFromText),
@@ -197,13 +198,65 @@ async function searchIngredients(ctx: Ctx): Promise<void> {
   requireUser(ctx.auth);
   const query = ctx.url.searchParams.get('q')?.trim() ?? '';
   const usdaState = ctx.config.usdaApiKey ? 'ready' : 'missing_key';
+  const openFoodFactsState = ctx.config.openFoodFactsEnabled ? 'ready' : 'disabled';
   if (query.length < 2) {
-    sendJson(ctx.res, 200, { results: [], usda: usdaState });
+    sendJson(ctx.res, 200, { results: [], usda: usdaState, openFoodFacts: openFoodFactsState, warnings: [] });
     return;
   }
   const libraryOnly = ctx.url.searchParams.get('library') === '1';
-  const results = [...libraryHits(ctx, query, libraryOnly), ...await remoteHits(ctx, query)];
-  sendJson(ctx.res, 200, { results, usda: usdaState });
+  const remoteOnly = ctx.url.searchParams.get('remote') === '1';
+  const remote = await remoteHits(ctx, query);
+  const results = remoteOnly
+    ? remote.hits
+    : [...libraryHits(ctx, query, libraryOnly), ...remote.hits];
+  sendJson(ctx.res, 200, {
+    results,
+    usda: usdaState,
+    openFoodFacts: openFoodFactsState,
+    warnings: remote.warnings,
+  });
+}
+
+/**
+ * Save (or reuse by `sourceRef`) a remote search hit (USDA / Open Food Facts)
+ * as a reusable `ingredient` food so recipe edits keep full nutrition.
+ */
+async function importIngredientFromSearch(ctx: Ctx): Promise<void> {
+  const user = requireUser(ctx.auth);
+  const body = await readJson(ctx.req);
+  if (!isRecord(body)) throw new HttpError(400, 'Expected an ingredient');
+  const sourceRef = optionalText(body.sourceRef);
+  if (sourceRef) {
+    const existing = findFoodBySourceRef(ctx.db, sourceRef);
+    if (existing) {
+      sendJson(ctx.res, 200, { food: existing, created: false });
+      return;
+    }
+  }
+  const name = requiredText(body.name, 'Ingredient name');
+  const servingLabel = optionalText(body.servingLabel) ?? '100 g';
+  const nutrients = roundNutrients(readNutrients(body.nutrients));
+  const food = insertFood(ctx.db, {
+    createdBy: user.id,
+    name,
+    brand: optionalText(body.brand),
+    kind: 'ingredient',
+    servingLabel,
+    servingsPerContainer: null,
+    nutrients,
+    nutrientUnits: { ...DEFAULT_CORE_NUTRIENT_UNITS },
+    isFavorite: false,
+    isDrink: false,
+    drinkMl: null,
+    makesServings: 1,
+    source: 'api',
+    sourceRef,
+    instructions: null,
+    mealKitEcosystemId: null,
+    proteinTags: [],
+    ingredients: [],
+  });
+  sendJson(ctx.res, 201, { food, created: true });
 }
 
 async function receiveUpload(ctx: Ctx): Promise<void> {
@@ -522,10 +575,25 @@ function recomputeRecipeNutrients(ctx: Ctx, body: unknown, input: ReturnType<typ
   };
 }
 
-async function remoteHits(ctx: Ctx, query: string): Promise<SearchHit[]> {
-  const usda = ctx.config.usdaApiKey ? await searchUsda(query, ctx.config.usdaApiKey).catch(() => []) : [];
-  const packaged = ctx.config.openFoodFactsEnabled ? await searchOpenFoodFacts(query).catch(() => []) : [];
-  return [...usda, ...packaged];
+async function remoteHits(ctx: Ctx, query: string): Promise<{ hits: SearchHit[]; warnings: string[] }> {
+  const warnings: string[] = [];
+  const [usda, packaged] = await Promise.all([
+    ctx.config.usdaApiKey
+      ? searchUsda(query, ctx.config.usdaApiKey).catch((error: unknown) => {
+          console.error('[ingredients/search] USDA lookup failed:', error instanceof Error ? error.message : String(error));
+          warnings.push('USDA lookup failed right now.');
+          return [] as SearchHit[];
+        })
+      : Promise.resolve([] as SearchHit[]),
+    ctx.config.openFoodFactsEnabled
+      ? searchOpenFoodFacts(query).catch((error: unknown) => {
+          console.error('[ingredients/search] Open Food Facts lookup failed:', error instanceof Error ? error.message : String(error));
+          warnings.push('Open Food Facts lookup failed right now.');
+          return [] as SearchHit[];
+        })
+      : Promise.resolve([] as SearchHit[]),
+  ]);
+  return { hits: [...usda, ...packaged], warnings };
 }
 
 function foodHit(food: Food): SearchHit {

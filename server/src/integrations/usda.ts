@@ -16,7 +16,7 @@ export async function searchUsda(query: string, apiKey: string): Promise<SearchH
   const url = new URL('https://api.nal.usda.gov/fdc/v1/foods/search');
   url.searchParams.set('api_key', apiKey);
   url.searchParams.set('query', query);
-  url.searchParams.set('pageSize', '6');
+  url.searchParams.set('pageSize', '12');
   url.searchParams.set('dataType', 'Foundation,SR Legacy');
   const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error(`USDA search failed (${response.status})`);

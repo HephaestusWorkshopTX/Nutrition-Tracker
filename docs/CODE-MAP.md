@@ -87,7 +87,7 @@ End-to-end: **`POST /api/uploads`** → OCR candidates → slot merge → **`bui
 | --- | --- | --- |
 | Label / PDF / URL import page | `web/src/pages/FoodPage.tsx` | `FoodEditor`, `uploadFile`, `startProcessMessages` |
 | Drop zone, camera, URL field | `web/src/components/FoodImportPanel.tsx` | `FoodImportPanel` |
-| Recipe editor + scratch / link / text / card import | `web/src/pages/FoodPage.tsx`, `web/src/components/RecipeImportCard.tsx`, `web/src/components/AddIngredientDialog.tsx`, `web/src/components/RecipeStepsEditor.tsx` | `RecipeEditor`, `RecipeImportCard`, `AddIngredientDialog`, `RecipeStepsEditor`, `importRecipeLink`, `importRecipeText` |
+| Recipe editor + scratch / link / text / card import | `web/src/pages/FoodPage.tsx`, `web/src/components/RecipeImportCard.tsx`, `web/src/components/AddIngredientDialog.tsx`, `web/src/components/OnlineIngredientPicker.tsx`, `web/src/components/RecipeStepsEditor.tsx` | `RecipeEditor`, `RecipeImportCard`, `AddIngredientDialog`, `OnlineIngredientPicker`, `RecipeStepsEditor`, `importRecipeLink`, `importRecipeText` |
 | Progress bar + steps | `web/src/components/ImportProgress.tsx` | `ImportProgress`, `ImportProgressState` |
 | Step copy (image/PDF/URL) | `web/src/lib/importProcessingSteps.ts` | `IMAGE_IMPORT_STEPS`, … |
 | Field-level review flags | `web/src/importFieldReview.ts` | maps server review → form |
@@ -103,7 +103,7 @@ End-to-end: **`POST /api/uploads`** → OCR candidates → slot merge → **`bui
 | Password recovery (server-driven) | `server/src/routes/authRoutes.ts` | `resetRequest`, `resetPassword`, `resetValidate` |
 | Password recovery (email-based) | `server/src/routes/authRoutes.ts` | `setEmail`, `verifyEmail`, `removeEmail`, `resetRequestByEmail`, `resetValidateByEmail` |
 | Dashboard, family board | `server/src/routes/boardRoutes.ts` | dashboard, family |
-| Foods, uploads, compose, search, recipe text | `server/src/routes/foodRoutes.ts` | `receiveUpload`, `importFromUrl`, `importRecipeFromText` |
+| Foods, uploads, compose, search, recipe text | `server/src/routes/foodRoutes.ts` | `receiveUpload`, `importFromUrl`, `importRecipeFromText`, `searchIngredients`, `importIngredientFromSearch` |
 | Meal + hydration logs | `server/src/routes/logRoutes.ts` | ad-hoc logs, `logTargetUserId` (log for another member) |
 | Weight prefs + entries | `server/src/routes/weightRoutes.ts`, `weightStatus.ts` | — |
 | Meal plan (OpenCookbook) | `server/src/routes/mealPlanRoutes.ts` | — |

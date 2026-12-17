@@ -2733,3 +2733,48 @@ label.import-field-review,
   justify-content: flex-start;
   padding-top: 0.25rem;
 }
+
+.online-search-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+  min-width: 0;
+}
+.online-search-row .library-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  width: auto;
+}
+.online-search-btn {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 0.85rem;
+}
+.online-hit-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.online-source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--line);
+  background: var(--raise);
+  color: var(--text);
+}
+.online-source-usda {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--accent-soft);
+}
+.recipe-nutrition-link-picker {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
